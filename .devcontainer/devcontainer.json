@@ -14,18 +14,10 @@
 			]
 		}
 	},
-	"containerEnv": {
-		"HF_HOME": "/workspaces/zeitgeist/.hf_cache",
-		"CLAUDE_CONFIG_DIR": "/workspaces/zeitgeist/.claude-home"
-	},
 	"onCreateCommand": "apt-get update -q && apt-get install -qy git-lfs libzmq3-dev && curl -LsSf https://astral.sh/uv/install.sh | sh && $HOME/.local/bin/uv sync --extra dev --extra gui",
 	"remoteUser": "root",
 	"runArgs": [
-		"--shm-size=100g",
-		"--memory=500g",
-		"--memory-swap=500g",
-		// "--cpus=200",
-		"--gpus",
-		"\"device=00,01,02,03,04,05,06,07,08,09\""
+		"--gpus=all",
+		"--shm-size=16g"
 	]
 }

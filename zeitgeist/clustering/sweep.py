@@ -6,8 +6,8 @@ what the captioning LLM is ever shown, since `caption-features` consumes the clu
 metric at `max_shift=1`, a `0.8` distance-threshold cut, average linkage, a 5% size floor and no
 MAD outlier test — is what this module exists to keep honest: it runs many configurations over the
 same activating patches and records what each one produced, for `zeitgeist.clustering.sweep_report`
-to render. Every one of those settings is itself an outcome of this sweep; DTW and the MAD test,
-which both used to ship, are still among the alternatives they are measured against.
+to render. Every one of those settings is itself an outcome of this sweep; DTW and the MAD test
+are still among the alternatives they are measured against.
 
 The distance matrix is the whole cost: DTW is ~8 s for one feature's 1000 patches, while cutting
 a dendrogram is milliseconds. So a feature's patches are extracted once, each distinct metric is
@@ -152,7 +152,7 @@ class SweepConfig:
         return {"distance_threshold_factor": self.distance_threshold_factor}
 
 
-# The axes, as signed off. `patch_size`, `max_patches` and `min_patches` stay at the production
+# The axes. `patch_size`, `max_patches` and `min_patches` stay at the production
 # values throughout: they change which patches exist, not how the patches are grouped.
 # Itakura parallelogram windows (slopes 1.5, 2.0, 3.0) were swept here alongside these nine and
 # dropped: three more full DTW passes bought no partition worth the cost over the cheaper
@@ -172,8 +172,7 @@ MIN_CLUSTER_FRACTIONS: tuple[float, ...] = (0.0, 0.02, 0.05, 0.1, 0.2)
 MAD_MULTIPLIERS: tuple[float, ...] = (1.5, 2.0, 3.0, 5.0, float("inf"))
 
 #: What `measure-geometricity` runs — built from the one place those defaults are written down, so
-#: it cannot drift from the pipeline (`tests/test_clustering_sweep.py` compares it against the CLI's
-#: parsed defaults knob by knob). Every one-at-a-time ray also pins its other four knobs here, and
+#: it cannot drift from the pipeline. Every one-at-a-time ray also pins its other four knobs here, and
 #: the metric x cut grid is built from this corner. That is not a claim that it is correct: nothing
 #: on the page is scored against it, and every agreement number is between two alternatives. It is
 #: the hold point because it is what a reader already has. When a *different* configuration comes
@@ -1049,7 +1048,7 @@ def load_sweep(path: Path) -> SweepArtifact:
 # which `classify_geometricity` and `captionable_clusters` are themselves thin wrappers over.
 # That way the study cannot drift away from the pipeline it is studying — it once did, disagreeing
 # with captioning about whether a feature with one thin shape cluster is "no_clusters" or
-# "too_fragmented". `tests/test_clustering_sweep.py` pins the agreement.
+# "too_fragmented".
 # ------------------------------------------------------------------------------------------
 
 

@@ -74,26 +74,16 @@ REPO_ROOT = repo_root(Path(__file__))
 KERNEL_SYNTH_DIR = REPO_ROOT / "data" / "kernel_synth"
 
 
-#: The shared checkout whose `checkpoints/` and `data/` every long-running producer works on.
-#: Deliberately not :data:`REPO_ROOT`: that resolves from ``__file__``, so inside a worktree it
-#: points at the worktree's own directory, which holds neither. The status board is the one file
-#: every producer -- and every human -- reads, regardless of which checkout or worktree wrote to
-#: it, and the unattended scripts must find the same corpora and checkpoints from anywhere, so the
-#: path has to be the same absolute location for all of them.
-SHARED_CHECKOUT = Path("/workspaces/zeitgeist")
-
-#: Where a repo-relative stored path may live, in lookup order: this checkout, then the shared one
-#: (a worktree's code reading the shared checkout's ``data/``/``checkpoints/``).
-_PATH_ROOTS = tuple(dict.fromkeys((REPO_ROOT, SHARED_CHECKOUT)))
+#: Where a repo-relative stored path may live, in lookup order.
+_PATH_ROOTS = (REPO_ROOT,)
 
 
 def to_repo_relative(path: str | Path) -> str:
     """POSIX path relative to the repo root, for storing in published checkpoint metadata.
 
-    Relative to this checkout, else to :data:`SHARED_CHECKOUT` (a worktree writing about the
-    shared ``data/``). Falls back to the absolute POSIX path when ``path`` lies outside both
-    (e.g. a checkpoint saved to ``/tmp`` during a smoke test), since there's nothing safe to make
-    it relative to. :func:`resolve_repo_path` is the inverse.
+    Falls back to the absolute POSIX path when ``path`` lies outside the repo (e.g. a checkpoint
+    saved to ``/tmp`` during a smoke test), since there's nothing safe to make it relative to.
+    :func:`resolve_repo_path` is the inverse.
     """
     resolved = Path(path).resolve()
     for root in _PATH_ROOTS:
@@ -107,22 +97,13 @@ def to_repo_relative(path: str | Path) -> str:
 def resolve_repo_path(stored: str | Path) -> Path:
     """The file a path stored by :func:`to_repo_relative` names, on this machine.
 
-    A relative path is looked up under this checkout, then :data:`SHARED_CHECKOUT`, and names
-    this checkout's copy when neither has it (so the caller's "missing" message shows where it
-    looked). An absolute path is returned as is -- except one under :data:`SHARED_CHECKOUT` that
-    does not exist here, which is rebased onto this checkout.
+    A relative path is looked up under the repo root, which it names even when the file is
+    missing (so the caller's "missing" message shows where it looked). An absolute path is
+    returned as is.
     """
     path = Path(stored)
     if path.is_absolute():
-        if path.exists():
-            return path
-        # legacy: retire after every feature_analysis.h5 stores repo-relative paths (a bare
-        # `features analyze` re-run restamps one). Files written before that spelled the shared
-        # checkout's absolute paths, which a published copy elsewhere must still resolve.
-        try:
-            path = path.relative_to(SHARED_CHECKOUT)
-        except ValueError:
-            return path
+        return path
     for root in _PATH_ROOTS:
         if (root / path).exists():
             return root / path
@@ -178,9 +159,7 @@ def git_revision(root: Path | None = None) -> str | None:
 
     ``+dirty`` is appended when the working tree has uncommitted changes. Returns ``None`` —
     never raises — when git is not installed, ``root`` is not a git repository, or the calls
-    otherwise fail; a subprocess is never allowed to hang (bounded by a timeout). Since
-    ``REPO_ROOT`` resolves from ``__file__``, the default correctly reports the *calling
-    worktree's* HEAD, not the main checkout's, when this runs from inside a worktree.
+    otherwise fail; a subprocess is never allowed to hang (bounded by a timeout).
     """
     root = root or REPO_ROOT
     try:

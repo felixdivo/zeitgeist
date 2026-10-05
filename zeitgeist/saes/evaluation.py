@@ -7,9 +7,9 @@ checkpoint as ``sae_core_metrics.json`` so reports can be rendered without a GPU
 
 These are token-pooled averages, which converge on a modest sample -- unlike per-latent firing
 rates, which are a question about the tail and are counted exactly over the whole scanned window
-instead (:class:`zeitgeist.io.corpus_scan.FiringTotals`). Liveness used to be decided here, from
-whichever latents happened to show up in a 65k-token pool; it no longer is, and this module
-deliberately reports no dead-latent count.
+instead (:class:`zeitgeist.io.corpus_scan.FiringTotals`). Liveness is therefore not decided here
+(a 65k-token pool shows only whichever latents happen to turn up), and this module deliberately
+reports no dead-latent count.
 
 Produced by ``zeitgeist build-index``.
 """
@@ -98,8 +98,8 @@ def load_core_metrics_json(sae_path: str | Path) -> CoreEvalMetrics:
     if version != CORE_METRICS_SCHEMA_VERSION:
         raise ValueError(
             f"{metrics_path} is core-metrics schema v{version!r}, but this code expects "
-            f"v{CORE_METRICS_SCHEMA_VERSION} (the per-token nMSE proxy was replaced by pooled FVU, "
-            "a breaking rename with no fallback). Regenerate it with "
+            f"v{CORE_METRICS_SCHEMA_VERSION} (pooled FVU; there is no fallback "
+            "for older schemas). Regenerate it with "
             "'zeitgeist build-index --core-metrics-only --sae-path <path> --hdf5-path <path>' "
             "(or a full 'zeitgeist build-index' run)."
         )
@@ -280,10 +280,10 @@ class CoreMetricsConsumer:
     batch until ``target_tokens`` NaN-free tokens have been seen. Striding rather than taking a
     prefix keeps the evaluated tokens spread across the scanned window, and riding the scan rather
     than drawing an independent pool means these metrics describe exactly the window the firing
-    counts describe -- and costs no extra corpus reads at all. (The previous scheme sampled single
-    random tokens from the *whole* corpus: 65,536 of them touched 27,482 of a 31,250-chunk file,
-    decompressing ~88% of 203 GB to keep 0.1% of it, and reported FVU over series a windowed run
-    never scanned.)
+    counts describe -- and costs no extra corpus reads at all. (Sampling single
+    random tokens from the *whole* corpus would touch most of a large file's chunks, decompressing
+    nearly all of it to keep a tiny fraction, and report FVU over series a windowed run never
+    scanned.)
 
     Only these batches are decoded, so the SAE's decode and the top-k decode curve -- the
     expensive part -- are paid for on ~1.5% of the scan's tokens.

@@ -24,10 +24,10 @@ of every plot (PDF; when the corpus directory is not writable, also the hidden f
 the costly raw-activation embedding, normally shared under ``<corpus dir>/.report_cache/`` -- see
 :func:`_raw_activation_figure`) and ``paper/positional_heatmap.pdf``, the positional heatmap
 trimmed for a paper column (:func:`render_paper_positional_heatmap`). Figures are the one output
-not recoverable from an artifact, since they are rendered here. No table is mirrored: the report used to also write CSV/JSON
-copies of ``/properties``, locality, patch clusters, captions, GIFT-Eval, positional profiles and
-input-max patches, which were a second copy of data that already lived in ``feature_analysis.h5``
-(or ``exploration/``) and went stale the moment a stage re-ran. ``zeitgeist features dump <group>``
+not recoverable from an artifact, since they are rendered here. No table is mirrored: a CSV/JSON
+copy of ``/properties``, locality, patch clusters, captions, GIFT-Eval, positional profiles or
+input-max patches would be a second copy of data that already lives in ``feature_analysis.h5``
+(or ``exploration/``) and goes stale the moment a stage re-runs. ``zeitgeist features dump <group>``
 (:mod:`zeitgeist.cli.features.dump`) prints any of them as CSV or JSON on demand instead.
 
 The report reads only artifacts already on disk (``feature_analysis.h5``, ``sae_core_metrics.json``,
@@ -538,8 +538,7 @@ def _raw_activation_figure(sae_path: Path, *, seed: int, sink: FigureSink) -> st
     )
     try:
         cache_dir.mkdir(exist_ok=True)
-        # Entries under any other key (an older corpus mtime, seed or figure version -- or the
-        # pre-key-fix naming, which shares this prefix) are superseded; drop them so they don't pile up.
+        # Entries under any other key (a different corpus mtime, seed or figure version) are superseded; drop them so they don't pile up.
         for stale in cache_dir.glob(f"{prefix}*"):
             if stale.suffix in (".html", ".pdf") and stale.stem != html_cache.stem:
                 with contextlib.suppress(OSError):
@@ -1290,7 +1289,7 @@ def _locality_recipe_note(sae_path: Path) -> str:
         described.append(f"{html.escape(str(sample_size))} examples per latent")
     if not described:
         return ""
-    return f"<p class='context'>Recipe: {', '.join(described)}. See docs/locality_measures.md.</p>"
+    return f"<p class='context'>Recipe: {', '.join(described)}.</p>"
 
 
 def _too_few_patches_note(sae_dir: Path) -> str:
@@ -1629,7 +1628,7 @@ def _patch_pearson_r(patch: np.ndarray, medoids: np.ndarray) -> float:
     patch = np.asarray(patch, dtype=float)
     medoids = np.atleast_2d(np.asarray(medoids, dtype=float))
     # Correlate each medoid with the patch over the positions where *both* are defined, and
-    # center within that overlap. Series may carry NaNs (see AGENTS.md), and a single missing
+    # center within that overlap. Series may carry NaNs, and a single missing
     # sample would otherwise poison the mean, the correlation and hence the whole feature's row
     # in the recovery figure -- silently, since the figure just drops non-finite r.
     joint = np.isfinite(medoids) & np.isfinite(patch)[None, :]
@@ -1903,9 +1902,9 @@ def build_report(sae_path: str | Path, out_dir: str | Path | None = None) -> Pat
 
     # Reconstruction & sparsity (SAE core metrics + folded-in GIFT-Eval), first section, followed
     # immediately by Frequency (per-latent dead/rare/common/dense classification) — both come from
-    # build-index, split into two sections rather than the one merged section this used to be.
-    # Frequency has exactly one definition now (the count-vs-threshold verdict in
-    # `zeitgeist.frequency`), so there is no dead count to thread between the two sections any more.
+    # build-index, split into two sections.
+    # Frequency has exactly one definition (the count-vs-threshold verdict in
+    # `zeitgeist.frequency`), so there is no dead count to thread between the two sections.
     metrics = _load_core_metrics(sae_dir)
     reconstruction_body = _reconstruction_html(metrics, sae_dir, sink, timings, cfg.get("d_sae"))
     add("reconstruction", "Reconstruction & sparsity", reconstruction_body, stage="build-index")
@@ -2368,11 +2367,11 @@ def _load_core_metrics(sae_dir: Path):
 def _debug_html(sae_dir: Path, out_dir: Path) -> str:
     """The Debug section: a pointer to every artifact behind this report, and how to read it.
 
-    Nothing is exported here. The report used to mirror ``/properties``, locality, patch
-    clusters, captions, GIFT-Eval, positional profiles and input-max patches into
-    ``supporting/`` as CSV/JSON; each was a second copy of a table that already lived in
-    ``feature_analysis.h5`` (or ``exploration/``), and each went stale the moment a stage re-ran
-    without the report. ``zeitgeist features dump <group> --sae-path <SAE>`` prints any of them on
+    Nothing is exported here. Mirroring ``/properties``, locality, patch clusters,
+    captions, GIFT-Eval, positional profiles and input-max patches into ``supporting/`` as
+    CSV/JSON would make each a second copy of a table that already lives in
+    ``feature_analysis.h5`` (or ``exploration/``), stale the moment a stage re-runs without the
+    report. ``zeitgeist features dump <group> --sae-path <SAE>`` prints any of them on
     demand from the source of truth instead — see :mod:`zeitgeist.cli.features.dump`. The figure PDFs
     stay: they are rendered here, so they are the one output no artifact already holds.
 

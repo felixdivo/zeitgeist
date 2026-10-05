@@ -22,9 +22,9 @@ Four classes, ordered from silent to loud:
   timesfm3/toto2/t0 (32-sample patches) and ttm_r3 (a fixed 2048-sample grid of 64), and 1024
   for flowstate -- so a fixed fraction like 1/64 would silently mean something different on each.
 
-``common`` and ``dense`` together are exactly what earlier code called "live": every per-latent
-stage (patch clustering, locality, captioning, export) keeps analyzing that same union under the
-new names, deliberately excluding ``rare`` for the reason above -- a rare latent still fires too
+``common`` and ``dense`` together are the "live" latents: every per-latent stage (patch
+clustering, locality, captioning, export) analyzes that union, deliberately excluding ``rare`` for
+the reason above -- a rare latent still fires too
 seldom for those stages to say anything trustworthy about it.
 """
 
@@ -40,7 +40,7 @@ from numpy.typing import NDArray
 #: color by frequency class without re-deriving the ranking each time.
 FREQUENCY_CLASSES: tuple[str, str, str, str] = ("dead", "rare", "common", "dense")
 
-#: The classes a per-latent stage actually analyzes -- everything earlier code called "live".
+#: The classes a per-latent stage actually analyzes -- the "live" latents.
 ANALYZED_CLASSES: tuple[str, str] = ("common", "dense")
 
 # Roughly one firing per million tokens.
@@ -51,11 +51,11 @@ ANALYZED_CLASSES: tuple[str, str] = ("common", "dense")
 # 50-patch floor and far above the atlas's 6-series one -- while the count itself carries a ~12%
 # Poisson standard error, so the common/rare call near the boundary is stable.
 #
-# It replaces an accidental threshold: liveness used to mean "fired at least once in a pool of
-# 65,536 random tokens", i.e. a silent cut at ~1.5e-5 where a latent sitting exactly on the
-# boundary was called dead 37% of the time (e^-1). Measured across six SAEs, the old rule and a
-# 1e-5 cut agree to within a few latents, while 1e-6 recovers 269-2234 latents per SAE that do fire
-# and were being discarded (today's ``rare``, not ``dead``).
+# A pool-based rule ("fired at least once in a pool of 65,536 random tokens") would be an
+# accidental threshold: a silent cut at ~1.5e-5 where a latent sitting exactly on the boundary
+# is called dead 37% of the time (e^-1). Measured across six SAEs, that rule and a 1e-5 cut agree
+# to within a few latents, while 1e-6 recovers 269-2234 latents per SAE that do fire and would
+# be discarded (``rare``, not ``dead``).
 #
 # No flag: the report plots the common-or-above count across the whole threshold range, so any
 # other cut is readable straight off that figure without recomputing anything.

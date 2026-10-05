@@ -1680,15 +1680,15 @@ def _header_html(artifact: SweepArtifact) -> str:
         "configurations": int(attrs.get("n_configs", len(artifact.configs))),
         "patches per feature": f"{attrs.get('min_patches')}-{attrs.get('max_patches')} of length {attrs.get('patch_size')}",
         "currently used configuration": _spell_config(SHIPPING_CONFIG),
-        "captioning's pre-unification configuration": f"{LEGACY_CAPTION.name} (historical, no longer run)",
+        "captioning's alternative configuration": f"{LEGACY_CAPTION.name} (compared here, not run by the pipeline)",
     }
     return (
         "<h1>Shape-clustering sweep</h1>"
         f"<p class='sub'>{html.escape(subtitle)}</p>"
         "<p class='context'>One clustering configuration decides both a feature's geometricity verdict and what "
         "the captioning LLM is ever shown. This page compares the alternatives on the same features and the same "
-        "patches. One configuration is singled out below — the one the pipeline runs today (the row beneath it is "
-        "a historical setting, no longer in use). It is named for two reasons at once: it is what a reader's "
+        "patches. One configuration is singled out below — the one the pipeline runs (the row beneath it is "
+        "an alternative setting the pipeline does not use). It is named for two reasons at once: it is what a reader's "
         "existing results came from, and it is where every one-at-a-time axis holds the four knobs it is not "
         "varying, so each of those figures reads as <em>what moving this one knob would cost</em>. <b>It is not a "
         "reference:</b> every agreement number on this page is between two alternatives, so nothing scores well "

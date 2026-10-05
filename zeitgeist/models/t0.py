@@ -63,7 +63,7 @@ Gotchas:
   ``torch.autocast(dtype=model._amp_dtype)`` (``tfc-t0`` CHANGELOG 0.2.0; the package's own
   example notebook demonstrates it and reports ~0-0.4% median-forecast error difference against
   fp32 on one series). Confirmed directly against ``predict()`` itself (5 short synthetic
-  series, this checkpoint, this box's GPUs -- compute capability 7.0): fp16 gives ~0.05%
+  series, this checkpoint, a compute-capability-7.0 GPU): fp16 gives ~0.05%
   relative drift in the median forecast, bf16 ~0.24%, both fully finite, activations peaking
   around 3150-3165 against float16's 65504. bf16 is not preferred here -- Volta (7.0) and Turing
   (7.5) have no bf16 tensor cores, so it would only be emulated and run slower than fp32, the
@@ -111,8 +111,8 @@ Gotchas:
   the hook fire, so ``ActivationCapture``'s own NaN-blanking turns the resulting placeholder into
   the all-NaN row this repo already treats "no valid capture" as, rather than fabricating
   real-looking numbers for it. A NaN forecast or activation for one numerically-degenerate series
-  is an honest "could not process this" (see AGENTS.md: this repo tolerates NaN in time-series
-  data as a matter of course), not a bug to hide -- and neither fallback patches ``t0.scaler``
+  is an honest "could not process this" (this repo tolerates NaN in time-series data as a
+  matter of course), not a bug to hide -- and neither fallback patches ``t0.scaler``
   itself, matching this adapter's boundary-only philosophy (see the gradient-NaN entry above,
   which documents but does not patch the same package for a related reason).
 """

@@ -1,16 +1,16 @@
 # Training data
 
-What SAEs in this repo actually train and probe on: the current baseline mix, how a mix string
-becomes a corpus, how a corpus's tokens become a step count, and the finished study that motivated
-the switch away from TSMixup.
+What SAEs in this repo actually train and probe on: the baseline mix, how a mix string
+becomes a corpus, and how a corpus's tokens become a step count.
 
-## The current baseline mix
+## The baseline mix
 
 `DEFAULT_TRAINING_MIX = "kernel_synth_1m+gifteval_pretrain_subset_5k"` (`zeitgeist/paths.py`) is
 what `train`, `build-index` and `features analyze` all default to absent an explicit override. It
-carries **no TSMixup** — a change from the fleet's original two-source mix (KernelSynth-1M plus a
-20% TSMixup-10M slice), which is still what the finished mixture study below, and the legacy runs
-archived under `checkpoints/_mixed_HPs/`, were trained on.
+carries **no TSMixup**: the two sources are KernelSynth-1M and the 5k GIFT-Eval pretraining slice.
+An alternative two-source mix (KernelSynth-1M plus a 20% TSMixup-10M slice) can be requested
+explicitly with `--hdf5-sources`/`--streaming-datasets`, and `compare checkpoints --axis data-mix`
+compares checkpoints trained on different mixes.
 
 A mix string like this one is not parsed at train time; it only names a filename stem.
 `default_activation_corpus_path` resolves it to
@@ -20,9 +20,9 @@ a source's `weight` means a share of *series*, not of tokens — series count is
 bounds, so it is the natural unit for a dump (the `SeriesMixturePlan` docstring). This is a different meaning of
 `weight` from the training-side one below.
 
-The command that produced the shipping corpus (for another model here; the same shape dumps
-Chronos-2's) set each source's weight to its own full size, so both are included whole rather than
-subsampled against each other (the `prepare-activations` example under "Running" in `README.md`):
+The baseline corpus is dumped with each source's weight set to its own full size, so both are
+included whole rather than subsampled against each other (the `prepare-activations` example under
+"Running" in `README.md`; shown here for TiRex-2, the same shape dumps Chronos-2's):
 
 ```bash
 uv run zeitgeist prepare-activations --model-id NX-AI/TiRex-2 \
@@ -30,7 +30,7 @@ uv run zeitgeist prepare-activations --model-id NX-AI/TiRex-2 \
     --block block_1 --block block_6
 ```
 
-So the shipping corpus holds all 1,000,000 KernelSynth-1M series plus all 414,148 of
+So the baseline corpus holds all 1,000,000 KernelSynth-1M series plus all 414,148 of
 `gifteval_pretrain_subset_5k` — 1,414,148 series total.
 
 ## Sources
@@ -44,8 +44,8 @@ Unknown keys and non-positive weights are refused. Two source kinds exist (`SOUR
 
 - **`chronos`** — a config name on `autogluon/chronos_datasets`, loaded with
   `datasets.load_dataset` (`load_source_dataset`, `CHRONOS_DATASETS_REPO`, `sources.py`) at the
-  pinned `CHRONOS_DATASETS_REVISION`, so a corpus dumped today holds the same rows as one dumped
-  before. KernelSynth-1M (1024-sample series) and
+  pinned `CHRONOS_DATASETS_REVISION`, so a corpus dumped at different times holds the same
+  rows. KernelSynth-1M (1024-sample series) and
   TSMixup-10M are both `chronos` sources.
 - **`gift_pretrain`** — one of the named, independently-cached slices of the GIFT-Eval
   *pretraining* corpus, built by `zeitgeist/gift_eval/pretrain.py`. A bare `gift_pretrain` with no
@@ -61,7 +61,7 @@ They differ only in the per-dataset cap (`PRETRAIN_VARIANTS`):
 
 | variant | per-dataset cap | series | cache |
 |---|---|---|---|
-| `gift_eval_pretrain_2k` (original) | 2,000 | 185,497, 152 datasets, 76.9M tokens (`README.md`, "Training an SAE and Assessing its Quality") | `data/gift_eval/pretrain_subset_2k.parquet` |
+| `gift_eval_pretrain_2k` | 2,000 | 185,497, 152 datasets, 76.9M tokens (`README.md`, "Training an SAE and Assessing its Quality") | `data/gift_eval/pretrain_subset_2k.parquet` |
 | `gifteval_pretrain_subset_5k` (baseline) | 5,000 | 414,148 (the `prepare-activations` example in `README.md`) | `data/gift_eval/pretrain_subset_5k.parquet` |
 
 Both variants read the same seeded shard selection, so the 5k slice reads deeper into the same
@@ -142,7 +142,7 @@ corpus of the SAE's own model and block, absent an explicit override (`build_fea
 Training stamps three fields into every checkpoint's `metadata` (`common_sae_kwargs`,
 `zeitgeist/saes/training/config.py`):
 
-| field | example (today's baseline) | used by |
+| field | example (baseline) | used by |
 |---|---|---|
 | `training_data` | `kernel_synth_1m+gifteval_pretrain_subset_5k` | the `data-mix` comparison axis |
 | `training_sources` | the full source list as JSON, weights included | provenance only |
@@ -151,6 +151,6 @@ Training stamps three fields into every checkpoint's `metadata` (`common_sae_kwa
 `training_data` is deliberately **weight-independent** (`sources_label` in `zeitgeist/data/sources.py`): a
 run that reaches its step budget via five epochs of one source at weight 5.0 saw the same *data* as
 a one-epoch run at weight 1.0, so both land on the same `data-mix` point; the weights themselves
-live only in `training_sources`. Checkpoints trained before these fields existed report `None`,
+live only in `training_sources`. A checkpoint without these fields reports `None`,
 which `compare checkpoints`'s `data-mix`/`steps` axes turn into a warning and a `NaN` rather than
 dropping the point (`_extract_axis_values`/`build_metrics_frame` in `zeitgeist/compare/checkpoints.py`).

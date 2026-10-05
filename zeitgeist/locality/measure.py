@@ -4,13 +4,11 @@
 :func:`run_locality_measurement` is the production stage built on it -- the hop loop sharded
 over one worker process per device, resumable, persisted as the ``/locality`` group.
 
-The stage's defaults were revised over several rounds, each argued for by the sweep in
-``docs/locality_measures.md`` and now documented at its own flag in
-``zeitgeist features measure-locality``: the perturbation family (``modulation`` -> ``shuffle`` ->
-back to ``modulation``, see ``--perturbation``), the example-selection policy (``corpus`` ->
-``strongest``, see ``--example-selection``), and the instance-norm confound fix, which stopped
-being a choice at all and is now unconditional in every
-:class:`~zeitgeist.locality.perturbation.Perturbation` (see that class's docstring).
+The stage's defaults are documented at their own flags in ``zeitgeist features measure-locality``:
+the perturbation family (``modulation``, see ``--perturbation``) and the example-selection policy
+(``strongest``, see ``--example-selection``). The instance-norm confound fix is not a choice: it is
+unconditional in every :class:`~zeitgeist.locality.perturbation.Perturbation` (see that class's
+docstring).
 """
 
 import json
@@ -797,11 +795,10 @@ def run_locality_measurement(
     run_parameters_json = json.dumps(run_parameters, sort_keys=True)
 
     if group_exists(output_path, "locality") and not force:
-        # Presence alone is not enough. Every knob in run_parameters changes what "local" means: the
-        # sweep in ``docs/locality_measures.md`` moved the share called local by 15x across
-        # perturbation strengths and by 6x across example-selection policies, so silently keeping
-        # the previous answer for a changed question is how a re-run ends up reporting the old
-        # recipe's numbers.
+        # Presence alone is not enough. Every knob in run_parameters changes what "local" means: a sweep
+        # moved the share called local by 15x across perturbation strengths and by 6x across
+        # example-selection policies, so silently keeping the previous answer for a changed
+        # question is how a re-run ends up reporting the old recipe's numbers.
         # A group written before _LATER_RUN_PARAMETERS existed cannot say which index or weights it
         # read, but re-measuring every checkpoint to find out would cost a multi-GPU pass each: it is
         # taken as current once and stamped, after which the strict comparison applies.

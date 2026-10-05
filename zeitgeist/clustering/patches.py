@@ -315,7 +315,7 @@ def patch_distances(
     """
     if global_constraint == "itakura":
         raise ValueError(
-            "global_constraint='itakura' was removed: swept in zeitgeist.clustering.sweep and "
+            "global_constraint='itakura' is not supported: swept in zeitgeist.clustering.sweep and "
             "dropped as not worth a full DTW pass over the Sakoe-Chiba alternative. Use "
             "'sakoe_chiba' or None."
         )

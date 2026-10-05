@@ -83,8 +83,8 @@ EFFORT = "medium"
 MAX_CAPTIONED_CLUSTERS = int(1 / DEFAULT_MIN_CLUSTER_FRACTION)
 
 # USD per 1M tokens, OpenAI standard tier. Fetched once from
-# https://developers.openai.com/api/docs/pricing on 2026-09-07 — prices move, so treat a
-# reported dollar figure as an estimate and refresh this table when it matters.
+# https://developers.openai.com/api/docs/pricing — prices move, so treat a reported dollar
+# figure as an estimate and refresh this table when it matters.
 PRICES_USD_PER_MTOK: dict[str, dict[str, float]] = {
     "gpt-5.6-luna": {"input": 0.20, "cached_input": 0.02, "output": 1.20},
     "gpt-5.6-terra": {"input": 2.00, "cached_input": 0.20, "output": 12.00},
@@ -1004,8 +1004,8 @@ def _clustering_marker(attrs: Mapping[str, object]) -> str:
     patch from one cluster to another is in here — the metric (with the shift window that is part
     of it), the dendrogram cut, the linkage and the relative size floor — so a rerun that changed
     any of them is visibly a different clustering. The MAD outlier test appears (``/mad=3``) only
-    for a group an older pipeline clustered with it switched on; the pipeline no longer runs it,
-    and a test that is off says nothing. A file written before a knob was recorded reads as ``?``
+    for a group clustered with it switched on; the pipeline does not run it, and a test that is
+    off says nothing. A file written before a knob was recorded reads as ``?``
     rather than silently matching.
     """
     metric = str(attrs.get("metric", "?"))
@@ -1021,9 +1021,9 @@ def _clustering_marker(attrs: Mapping[str, object]) -> str:
     return f"{metric}@{cut}/{linkage}/floor={floor}{mad_fragment}"
 
 
-# The fragment older markers carried for a MAD test that was off (`inf`) or never recorded (`?`).
-# `_clustering_marker` no longer writes it, so it is dropped from a stored marker before comparing
-# -- otherwise every record written before the MAD knob left the pipeline would look stale.
+# The fragment a marker may carry for a MAD test that was off (`inf`) or never recorded (`?`).
+# `_clustering_marker` does not write it, so it is dropped from a stored marker before comparing
+# -- otherwise a record that carries it would look stale.
 _DISABLED_MAD_FRAGMENT = re.compile(r"/mad=(?:inf|\?)$")
 
 

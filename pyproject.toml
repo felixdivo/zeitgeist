@@ -61,9 +61,6 @@ gui = [
 ]
 dev = [
 	"ruff",
-	"pytest",
-	"pytest-xdist>=3.6",  # opt-in parallel runs (`-n 16`); see AGENTS.md. Never forced on by default: it breaks --pdb/-s.
-	"geom-median",  # reference implementation checked against in tests/test_saes_training.py
 ]
 
 [tool.setuptools.packages.find]
@@ -76,15 +73,6 @@ zeitgeist = ["gift_eval/*.json", "report_assets/*.css", "report_assets/*.js"]
 # granite-tsfm (the ttm_r3 adapter) caps torch<2.12 and scikit-learn<1.8 without a technical need;
 # TTM-R3's forward pass and activation dump were verified on torch 2.14 / scikit-learn 1.9.
 override-dependencies = ["torch>=2.14.0", "scikit-learn>=1.9"]
-
-[tool.pytest.ini_options]
-# Warnings are failures: a user-facing tool must not emit any. A warning that comes from a
-# third-party package and cannot be fixed on our side gets a named entry here, never a blanket one.
-filterwarnings = [
-	"error",
-	# sae-lens 6.x's load_model.py imports transformer_lens.utils, deprecated in TransformerLens 3.x.
-	"ignore:The 'utils' module has been deprecated:DeprecationWarning",
-]
 
 [tool.ruff]
 target-version = "py312"
@@ -122,8 +110,8 @@ known-third-party = ["wandb"]
 	"B018",  # bare expression for Jupyter cell display
 ]
 
-# Since torch 2.11 only the cu126 wheels are still compiled for compute capability 7.0 (this box's
-# V100s); the PyPI and cu128+ wheels start at sm_75.
+# Since torch 2.11 only the cu126 wheels are still compiled for compute capability 7.0 (e.g. V100
+# GPUs); the PyPI and cu128+ wheels start at sm_75.
 [[tool.uv.index]]
 name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"

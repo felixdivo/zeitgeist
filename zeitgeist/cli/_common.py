@@ -83,7 +83,7 @@ def worker_options(*, workers_help_verb: str = "shard the work over") -> Callabl
 
     ``workers_help_verb`` phrases what ``--workers`` shards (e.g. "shard the live features
     over"), so each command's help text stays specific while the policy explanation — identical
-    results regardless of worker count, and the shared-box core-fraction default — is shared.
+    results regardless of worker count, and the core-fraction default — is shared.
     """
 
     def decorator(f: F) -> F:
@@ -102,10 +102,10 @@ def worker_options(*, workers_help_verb: str = "shard the work over") -> Callabl
             default=default_workers(),
             help=(
                 f"Worker processes to {workers_help_verb}. Results are identical whatever this "
-                f"is. The default is {100 * MAX_CORE_FRACTION:.0f}% of the machine's cores ON PURPOSE — these "
-                "boxes are shared, and each worker is pinned to a single thread so the process count is "
-                "the whole CPU budget. Do not raise it to the full core count without checking who else "
-                "is on the machine."
+                f"is. The default is {100 * MAX_CORE_FRACTION:.0f}% of the machine's cores ON PURPOSE — the "
+                "machine may be shared, and each worker is pinned to a single thread so the process "
+                "count is the whole CPU budget. Do not raise it to the full core count without checking "
+                "who else is on the machine."
             ),
         )(f)
         return f

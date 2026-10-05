@@ -499,7 +499,7 @@ def run_signals_through_sae(
             # Gather each series' one needed token *before* the SAE encode: every caller
             # only ever reads a single (token, feature) scalar per series, so encoding the
             # other tokens per series was pure waste (and dominated this call's compute
-            # and memory -- see docs/locality_measures.md). The gather also shrinks the
+            # and memory). The gather also shrinks the
             # device transfer from the full (batch, tokens, d_model) grid to (batch,
             # d_model).
             rows = torch.arange(n_batch, device=block_act.device)

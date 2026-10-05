@@ -146,8 +146,7 @@ def default_variant() -> StudyVariant:
     against. Note it is not reproducible bit-for-bit against the oldest of those numbers -- the
     instance-norm correction they lacked is now unconditional, which is the whole point.
 
-    Kept in step with the CLI's own ``--perturbation`` default by
-    ``tests/test_locality_study.py``.
+    Kept in step with the CLI's own ``--perturbation`` default.
     """
     return StudyVariant(name="modulation_a1.0_t1.0", family="modulation", amplitude_frac=1.0, temperature=1.0)
 
@@ -817,10 +816,9 @@ def load_study(path: Path) -> StudyResults:
 def study_is_complete(path: str | Path, spec: StudySpec) -> bool:
     """True iff ``path`` holds a study that ran to completion, under the current perturbation recipe, for ``spec``.
 
-    The first two checks read absence oppositely, deliberately. A missing ``complete`` predates
-    checkpointing, when a file was only ever written once it had finished, so it means
-    complete. A missing or stale ``recipe_revision`` means the study was built under
-    semantics this codebase no longer has, which is the one thing ``complete`` must not
+    The first two checks read absence oppositely, deliberately. A missing ``complete`` means the file was written
+    once it had finished (before checkpointing), so it means complete. A missing or stale
+    ``recipe_revision`` means the study was built under different semantics, which is the one thing ``complete`` must not
     paper over. Last, the stored ``spec_json`` must answer ``spec`` (:func:`spec_mismatches`):
     a finished study for other hops, features, seed or variants is not this one.
     """

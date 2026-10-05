@@ -70,8 +70,8 @@ def perturbation_pair_key(seed_key: Sequence[int], feature_id: int, example_inde
     Appending ``feature_id`` and ``example_index`` here -- rather than at each call site --
     is what keeps every consumer of one measurement (the measurement itself, and anything
     illustrating it, e.g. the example gallery) reseeding to the exact same draw for the same
-    pair; two pairs of the same feature differ only in ``example_index``, so they no longer
-    collide the way a ``feature_id``-only key did.
+    pair; two pairs of the same feature differ only in ``example_index``, so a
+    ``feature_id``-only key would make them collide.
     """
     return [*(int(part) for part in seed_key), int(feature_id), int(example_index)]
 
@@ -219,8 +219,7 @@ class PermutePatches(Perturbation):
     A permutation never changes the multiset of values, so the base class' moment
     correction is an identity here up to float rounding -- this family was already free of
     the instance-norm confound. See ``--perturbation``'s help in
-    ``zeitgeist/cli/features/measure_locality.py`` for which family the stage actually runs today, and
-    ``docs/locality_measures.md`` for why that choice has moved between families over time.
+    ``zeitgeist/cli/features/measure_locality.py`` for which family the stage actually runs.
     """
 
     def _perturb(self, series: np.ndarray, keep_patches: Sequence[int]) -> np.ndarray:

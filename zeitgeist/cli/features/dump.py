@@ -6,7 +6,7 @@
 pipeline derives, which makes every number greppable only through HDF5. This command is the
 grep-able view: it opens nothing of its own and computes nothing, it just calls the same
 ``zeitgeist.io`` reader the report calls and writes the result to stdout (or ``--output``), so
-the report no longer has to mirror those tables into ``report/supporting/`` to make them
+the report does not have to mirror those tables into ``report/supporting/`` to make them
 readable. Nothing is written back into the pipeline's artifacts.
 
 Group names are the HDF5 group names, plus ``provenance``/``timings`` (root attrs and

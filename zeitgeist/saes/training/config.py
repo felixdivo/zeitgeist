@@ -40,7 +40,7 @@ TRAIN_BATCH_SIZE_TOKENS = 4096
 
 
 def model_id_from_sources(hdf5_sources: list[dict[str, Any]]) -> str:
-    """The model id an HDF5 activation corpus records, or the legacy Chronos-2 default.
+    """The model id an HDF5 activation corpus records, or the Chronos-2 default.
 
     ``prepare-activations`` stamps ``model_id`` on every file it writes. Reading it back here is
     what keeps a checkpoint's recorded provenance honest without the caller having to repeat on
@@ -59,8 +59,7 @@ def model_id_from_sources(hdf5_sources: list[dict[str, Any]]) -> str:
             found.add(str(recorded))
     if len(found) > 1:
         raise ValueError(f"hdf5_sources come from different models {sorted(found)}; train one SAE per model.")
-    # legacy: every corpus dumped before ``prepare-activations`` recorded a model holds Chronos-2;
-    # retire after every corpus without a `model_id` attr (pre multi-model dumps) is re-dumped.
+    # A corpus without a `model_id` attr holds Chronos-2, the default model.
     return found.pop() if found else DEFAULT_MODEL_ID
 
 
@@ -144,7 +143,7 @@ class TrainConfig:
     #: Precision for streaming capture. Empty means the adapter's own default: float16 for the
     #: Chronos encoders (their activations peak around 93, far inside float16's range), float32
     #: for the models whose forward builds float32 tensors internally. bfloat16 is emulated on
-    #: V100s (sm_70) and lands slower than float32 there.
+    #: GPUs without bf16 tensor cores (compute capability below 8.0) and lands slower than float32.
     inference_dtype: str = ""
     seed: int = DEFAULT_SEED
     resume_from_checkpoint: str | None = None

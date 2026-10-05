@@ -3,15 +3,13 @@
 Pure numpy + h5py (matplotlib only for the galleries), so generating the corpus never loads torch
 or a model; the measurement that reads it is :mod:`zeitgeist.features.known_concepts`.
 
-A parametrized, non-interactive port of the generation cell in ``notebooks/data/generate-synthetic-timeseries-dataset.ipynb`` (removed once
-this covered everything it did). That notebook hard-asserted ``patch_length == 16``; this lifts
-that assumption so the same 14 pattern families can be rendered at other patch lengths, needed for
-models whose patches aren't 16 samples wide (TimesFM-3, TiRex-2 use 32; FlowState is pointwise,
+A parametrized, non-interactive generator. The same 14 pattern families can be rendered at any
+patch length, which is needed for models whose patches aren't 16 samples wide (TimesFM-3, TiRex-2 use 32; FlowState is pointwise,
 patch length 1). This is the one generator of the corpus ``build-index --known-concepts-path``
 defaults to (see :func:`known_concepts_path`): the two share the same directory and filename
 convention, so they cannot disagree about where a given patch length's corpus lives.
 
-Schema (identical across patch lengths, matching the notebook's HDF5 layout exactly):
+Schema (identical across patch lengths, the HDF5 layout the measurement reads):
     series        (N, series_length) f32
     labels        (N,) i64
     label_names   (n_patterns,) utf-8 strings
@@ -19,15 +17,13 @@ Schema (identical across patch lengths, matching the notebook's HDF5 layout exac
     patch_slots   (N, max_pattern_patches_per_series) i16, -1 padded
 File attrs: description, series_length, patch_length, config_json (the full generation config).
 
-Patch-length-32 motif adjustments (see ``_spike_center_bounds`` / ``_spike_widths``): only the
-spike patterns needed a change. Their center placement and width were originally chosen as
-absolute sample counts tuned for a 16-sample patch (center in [3, 13), width in {3, 5}), which
-at 32 samples would leave the spike a thin needle off in a corner. Both are now scaled
-proportionally to ``patch_length`` (rounded, widths forced odd for symmetric falloff), and at
-patch_length=16 they reduce to exactly the original bounds. The trend, peak, and oscillation
-(sine/cosine) builders are unaffected: trends and peaks are defined over the whole patch via
-``linspace``, and the oscillations are parametrized in cycles-per-patch, not samples, so both
-already scale correctly with no change.
+Patch-length scaling of the motifs (see ``_spike_center_bounds`` / ``_spike_widths``): only the
+spike patterns depend on the patch length. Their center placement and width are scaled
+proportionally to ``patch_length`` (rounded, widths forced odd for symmetric falloff); at
+patch_length=16 they are center in [3, 13) and width in {3, 5}, which at an unscaled 32 samples
+would leave the spike a thin needle off in a corner. The trend, peak, and oscillation
+(sine/cosine) builders need no scaling: trends and peaks are defined over the whole patch via
+``linspace``, and the oscillations are parametrized in cycles-per-patch, not samples.
 
 The patch-1 (pointwise) corpus is not "generated" in this sense — a one-sample motif is not a
 meaningful shape. :func:`derive_pointwise_corpus` instead derives it verbatim from an existing

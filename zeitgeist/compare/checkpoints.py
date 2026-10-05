@@ -140,13 +140,10 @@ AXES: tuple[Axis, ...] = (
         "data-mix",
         "categorical",
         "Training Data Mix",
-        # Every checkpoint trained since 2026-09-17 stamps provenance unconditionally (see
-        # zeitgeist.saes.training.config.common_sae_kwargs); checkpoints that predate that change
-        # raise KeyError here and land a NaN (see build_metrics_frame), which is what keeps the
-        # column out of _varying_axes and so out of every other axis's legend. Most pre-existing
-        # checkpoints were backfilled from their wandb run's logged config by a since-removed,
-        # one-off migration script (`git log --oneline -- scripts/backfill_checkpoint_metadata.py`);
-        # a handful with no recoverable wandb run stay NaN permanently.
+        # Every checkpoint stamps provenance unconditionally (see
+        # zeitgeist.saes.training.config.common_sae_kwargs); a checkpoint without it raises
+        # KeyError here and lands a NaN (see build_metrics_frame), which is what keeps the
+        # column out of _varying_axes and so out of every other axis's legend.
         lambda cfg, sae_path: str(cfg["metadata"]["training_data"]),
         lambda v: data_mix_display_name(str(v)),
     ),
@@ -164,10 +161,8 @@ AXES: tuple[Axis, ...] = (
         "categorical",
         "Probing Data",
         # Lives in feature_analysis.h5's root attrs, not in cfg.json -- the one axis that reads
-        # sae_path rather than cfg. Every checkpoint stamps it since Part 2 of the probing-dataset
-        # change; older ones raise KeyError here and land a NaN, same silence as data-mix/steps.
-        # Most older ones were backfilled by a since-removed one-off script
-        # (`git log --oneline -- scripts/backfill_probing_data.py`).
+        # sae_path rather than cfg. A checkpoint without it raises KeyError here and lands a NaN,
+        # same silence as data-mix/steps.
         lambda cfg, sae_path: str(read_root_provenance(sae_path)["probing_data"]),
         lambda v: data_mix_display_name(str(v)),
     ),
@@ -329,7 +324,7 @@ _RAW_COUNT_COLUMNS = (
 
 
 #: A path component the comparison never descends into. ``_`` marks the pipeline's scratch and
-#: staging trees, ``.`` the machinery's own (``.fp16-tmp``, ``.claude/worktrees``, ...) -- neither
+#: staging trees, ``.`` hidden tooling directories (``.fp16-tmp``, ``.cache``, ...) -- neither
 #: holds experiments, and at depth both would otherwise arrive as extra checkpoints.
 _SKIPPED_PREFIXES = ("_", ".")
 
@@ -393,7 +388,7 @@ def _extract_axis_values(cfg: dict, sae_path: Path) -> dict[str, object]:
     An axis this checkpoint can't answer (e.g. ``data-mix``/``steps`` on a checkpoint trained before
     provenance was stamped) is omitted from the returned dict -- callers decide what that means:
     leave the column out entirely (:func:`axis_values`) or land a NaN so every row still has it
-    (:func:`build_metrics_frame`). That is the expected state of every legacy checkpoint, and this
+    (:func:`build_metrics_frame`). That is the expected state of a checkpoint without provenance, and this
     runs once per checkpoint in each of three passes, so it is one debug line per call rather than
     a warning per axis.
     """
@@ -471,7 +466,7 @@ def filter_checkpoints(sae_paths: Sequence[Path], filters: Mapping[str, Sequence
     """Keep only checkpoints whose cfg matches every filtered axis (see :func:`parse_filters`).
 
     A checkpoint missing an axis filtered on (NaN per :func:`_axis_missing`, e.g. ``steps`` on a
-    checkpoint trained before 2026-09-17) or missing its ``cfg.json`` entirely is dropped rather
+    checkpoint trained without provenance) or missing its ``cfg.json`` entirely is dropped rather
     than kept vacuously -- a filter narrows to what it names, not to "no opinion".
     """
     if not filters:
@@ -564,7 +559,7 @@ def _axis_missing(value: object) -> bool:
     """Whether an axis simply does not apply to this checkpoint.
 
     ``build_metrics_frame`` writes NaN for an axis whose field the checkpoint's cfg never stamped --
-    ``steps`` and ``data-mix`` exist only on checkpoints trained since 2026-09-17 (see the
+    ``steps`` and ``data-mix`` exist only on checkpoints that stamped provenance (see the
     ``data-mix`` axis above). That is a real "not applicable", not a value, so it must never be
     formatted or compared as one.
     """

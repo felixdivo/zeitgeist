@@ -6,7 +6,7 @@ binomial test of "survives more than rho = 0.9 of the perturbations" at alpha = 
 each feature's own example count. :mod:`zeitgeist.locality.study` reruns that decision across the space of choices
 the recipe hardcodes -- perturbation family, strength, a continuous readout, and
 attribution-based receptive fields -- so the (surprisingly low) production number can be
-attributed to a cause instead of accepted as-is. The instance-norm correction is no longer
+attributed to a cause instead of accepted as-is. The instance-norm correction is not
 among those choices: it is unconditional in :class:`zeitgeist.locality.perturbation.Perturbation`.
 
 This module turns the resulting ``locality_sweep.h5`` into one browsable document: a headline
@@ -946,8 +946,7 @@ def _histogram(values: pd.Series, xlabel: str, sink: FigureSink, stem: str) -> s
     ax.set_xlabel(xlabel)
     ax.set_ylabel("Count")
     fig.tight_layout()
-    # The title used to be `xlabel` mechanically re-derived (first letter upper-cased) -- the same
-    # idea stated three times over (xlabel, title, caption below). Dropped rather than Title Cased.
+    # No title: it would only restate `xlabel`, which the caption below already repeats.
     return sink.embed(fig, stem, caption=f"Distribution of {xlabel.lower()}.")
 
 

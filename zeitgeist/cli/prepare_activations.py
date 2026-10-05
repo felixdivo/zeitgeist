@@ -79,7 +79,7 @@ def _source_specs(value: str) -> list[SeriesSourceSpec]:
     "--device",
     default=default_device,
     show_default="cuda:0 if CUDA is available, else cpu",
-    help="Torch device the model runs on, e.g. cuda:3 to pick a free card on a shared box.",
+    help="Torch device the model runs on, e.g. cuda:3 to pick a specific card.",
 )
 @click.option(
     "--end-series",
@@ -116,9 +116,10 @@ def _source_specs(value: str) -> list[SeriesSourceSpec]:
         "forwards build float32 tensors internally or crash in reduced precision -- see each "
         "adapter's docstring; t0-beta keeps float32 weights but unset autocasts its forward to "
         "float16 below GPU compute capability 8.0 and bfloat16 at or above it, so pass float32 "
-        "explicitly for a full-precision run). bfloat16 has no tensor cores on V100s (compute "
-        "capability 7.0) and is emulated and slower than float32 there for every model but "
-        "t0-beta, whose auto-pick avoids it on such hardware for exactly that reason."
+        "explicitly for a full-precision run). bfloat16 has no tensor cores on GPUs below "
+        "compute capability 8.0 (e.g. V100s) and is emulated and slower than float32 there for "
+        "every model but t0-beta, whose auto-pick avoids it on such hardware for exactly that "
+        "reason."
     ),
 )
 def command(

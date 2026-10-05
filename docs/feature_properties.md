@@ -1,7 +1,7 @@
 # Feature properties in Zeitgeist
 
-*Working note — an inventory of every per-feature property the repo computes, and
-whether/where it is persisted.*
+*An inventory of every per-feature property the repo computes, and whether/where it is
+persisted.*
 
 Zeitgeist derives per-feature properties across several analysis passes (firing index,
 activation-mask index, locality, geometricity, patch clustering, captioning, positional
@@ -19,7 +19,7 @@ zeitgeist features analyze --sae-path <SAE> --hdf5-path <corpus> [--devices cuda
 Runs each property computation in dependency order, every step reusing the previous steps'
 artifacts, and writes everything into a single grouped HDF5 next to the SAE:
 
-1. `build-index`           → `/firing_index` + `/activation_mask` + firing scalars in `/properties` (plus, on a multi-source probing corpus, `/firing_by_source`), all from one corpus pass; then `/known_concepts` + `known_concept*` columns in `/properties`, from one pass of the labelled synthetic concept corpus (`--known-concepts-path`) through the checkpoint's own model + the same SAE, which warns and skips when that corpus is absent; also `sae_core_metrics.json`, which for a Matryoshka/T-SAE checkpoint now additionally carries a `prefix_fvu_curve` (see [Latent groups](#latent-groups)) — refreshed on its own with `build-index --core-metrics-only`
+1. `build-index`           → `/firing_index` + `/activation_mask` + firing scalars in `/properties` (plus, on a multi-source probing corpus, `/firing_by_source`), all from one corpus pass; then `/known_concepts` + `known_concept*` columns in `/properties`, from one pass of the labelled synthetic concept corpus (`--known-concepts-path`) through the checkpoint's own model + the same SAE, which warns and skips when that corpus is absent; also `sae_core_metrics.json`, which for a Matryoshka/T-SAE checkpoint additionally carries a `prefix_fvu_curve` (see [Latent groups](#latent-groups)) — refreshed on its own with `build-index --core-metrics-only`
 2. `measure-locality`      → `/locality` + `scope` in `/properties`
 3. `measure-geometricity`  → geometricity columns in `/properties` + the `/patch_clusters` table (per-cluster medoid, envelope, spread)
 4. positional (inline)     → `/positional` + positional columns in `/properties`
@@ -46,8 +46,8 @@ to rebuild it.
 
 Each stage's wall-clock time is recorded into `/timings` and surfaced by the report; a stage
 that reports no work keeps whatever timing its real run recorded, and only a run with real work
-in it re-stamps the file with today's commit. The
-`build-index` and per-`features` stage commands still exist and write into the *same*
+in it re-stamps the file with the current commit. The
+`build-index` and per-`features` stage commands write into the *same*
 `feature_analysis.h5`, so you can also run any single step by hand.
 
 `--max-features` (shared by steps 3, 5 and 6) defaults to `None` — the whole SAE — since each of
@@ -75,22 +75,20 @@ forecast measurement that needs a separate forecasting dataset, not an intrinsic
   `cluster_sweep/`).
 - `<SAE>/export/` = the portable hand-off files of `zeitgeist features export`
   (`feature_export.h5`, plus `sae_activations.h5` with `--data-dir` — see the master table).
-- **Everything persisted lives outside git** — `.gitignore` excludes `/checkpoints*`,
-  `/data`, `/data-felix`, `/feature_intervention`, `/paul_data`, `/wandb`
-  and `/feature_firing_index_logs`.
+- **Everything persisted lives outside git** — `.gitignore` excludes `/checkpoints`, `/data`
+  and `/wandb`.
 
 **The consolidated file `feature_analysis.h5`** (root attrs: `schema_version`, `sae_path`,
 `hdf5_path`, `activation_key`, `model_name`, `probing_data`, `probing_sources`,
 `sae_weights_sha256`, `sae_architecture`, `d_in`, `corpus_input_sha256`, `git_commit` — shared
 provenance lives once, here, not per group). `sae_path`/`hdf5_path` are stored repo-relative
-(`zeitgeist.paths.to_repo_relative`; read back with `resolve_repo_path`, which also looks in the
-shared checkout from a worktree and rebases a legacy absolute spelling), so a published copy of
+(`zeitgeist.paths.to_repo_relative`; read back with `resolve_repo_path`), so a published copy of
 the file finds `data/...` in any checkout. `corpus_input_sha256` fingerprints the corpus's raw
 `model_input` rows (shape plus 256 evenly spaced rows), so a corpus regenerated with
 `prepare-activations` is *checked* against the one the index was built from: build-index treats
 a mismatch as a different corpus, and the atlas refuses to draw cards from it (it checks the
-concept dataset against `/known_concepts` `source_sha256` the same way). Files written before
-either change are accepted once and restamped in place by the next build-index (a bare
+concept dataset against `/known_concepts` `source_sha256` the same way). A file
+without them is accepted once and restamped in place by the next build-index (a bare
 `features analyze` re-run). When the corpus is missing altogether but `/firing_index` and
 `/activation_mask` exist, build-index keeps them unchecked with a warning instead of failing, so
 `features analyze` still re-renders the report of a published analysis file.
@@ -98,9 +96,9 @@ either change are accepted once and restamped in place by the next build-index (
 **Publishing an SAE without its corpus.** The corpus (140 GB per Chronos-2 block) regenerates
 row for row: both sources are pinned (`CHRONOS_DATASETS_REVISION` in `zeitgeist/data/sources.py`,
 `PRETRAIN_REVISION` in `zeitgeist/gift_eval/pretrain.py`) and the mixture order is a seeded
-permutation. The concept dataset does *not*: `gen-concepts` has changed since the shipped
-patch-16 file was generated (same labels and motif masks, different `series`), so it ships with
-the release. A release is therefore `<run>/final/cfg.json` (the training cfg, the only place the
+permutation. The concept dataset is best kept with the SAE: regenerating it with a different version of
+`gen-concepts` gives the same labels and motif masks but different `series`. A published SAE is
+therefore `<run>/final/cfg.json` (the training cfg, the only place the
 T-SAE groups survive), the inference export's `cfg.json`, `sae_weights.safetensors`,
 `sparsity.safetensors`, `sae_core_metrics.json` and `feature_analysis.h5`, plus the concept
 dataset — the report re-renders from these, and the atlas needs the regenerated corpus only for
@@ -114,18 +112,18 @@ those four alone (`measure-locality` records the `sae_path`/`hdf5_path`/`activat
 consumed on `/locality` itself, because the root copy is the index's provenance and
 `build-index`'s staleness guard compares against it). They exist so nothing downstream has to open the checkpoint's `cfg.json` as a second
 source — the feature atlas (`docs/feature_atlas_gui.md`) reads only this file. `d_sae` is
-deliberately *not* among them: `get_d_sae` reads it from the group that owns it. A file written
-before these attrs existed gains them on the next `build-index --force`, which rebuilds the
+deliberately *not* among them: `get_d_sae` reads it from the group that owns it. A file
+without these attrs gains them on the next `build-index --force`, which rebuilds the
 whole file — there is no cheaper way to add them after the fact, since attrs like these come
 from the same pass as the groups they sit beside, `sae_weights_sha256` included.
 
-`git_commit` is the short HEAD of the repo/worktree that ran the analysis (`+dirty` if its
+`git_commit` is the short HEAD of the repo that ran the analysis (`+dirty` if its
 working tree had uncommitted changes): `set_root_provenance` stamps it whenever `build-index`
 does real work (the only stage that writes root provenance), and `stamp_git_revision` stamps it
 once more, separately, for any `features analyze` invocation where *any* stage did real work — so
 it stays current even when the only stage that ran doesn't itself touch root provenance
-(locality or geometricity, say). It is absent on
-older files; the report then falls back to showing the *rendering* code's own commit instead.
+(locality or geometricity, say). When it is absent, the report falls back to showing the
+*rendering* code's own commit instead.
 
 ### Probing dataset
 
@@ -135,8 +133,7 @@ trained on one mixture can be probed on any other. `--hdf5-path` (default: the b
 `kernel_synth_1m+gifteval_pretrain_subset_5k` mixture corpus, `DEFAULT_TRAINING_MIX` in
 `zeitgeist/paths.py`, of the checkpoint's own model and `activation_key` —
 `default_activation_corpus_path(model_id, activation_key)` there) names
-it as before;
-what's new is that it can now name a *mixture* corpus dumped by `prepare-activations --data
+it, and it can be a *mixture* corpus dumped by `prepare-activations --data
 '[{"dataset": "...", "weight": ...}, ...]'` (see `zeitgeist/data/sources.py`), across kernel-synth,
 tsmixup and `gift_pretrain` — the GIFT-Eval *pretraining* slice, not the held-out benchmark
 `features gift-eval-degradation` scores against (probing on the benchmark itself would be
@@ -150,8 +147,7 @@ source's `dataset`/`source`/`weight`/`n_available`/`quota`) into the corpus HDF5
 plus a per-series `source_id` dataset recording which source produced each row. `build-index` then
 copies both onto every `feature_analysis.h5` it builds from that corpus (`set_root_provenance`
 reads them straight off the corpus via `read_corpus_probing_metadata`) — nothing re-derives the
-label from a flag. A corpus dumped before this existed has neither attr (and an analysis file
-outlives a corpus that has since moved), so `read_corpus_probing_metadata` falls back to
+label from a flag. For a corpus that has neither attr, `read_corpus_probing_metadata` falls back to
 `zeitgeist.paths.probing_data_of_corpus`, parsing the label out of the corpus's own filename and
 recording a single weight-1 source for it.
 
@@ -160,8 +156,8 @@ mixing two or more sources, `build-index` writes `/firing_by_source` beside `/fi
 [§1](#firing-counts-by-data-mix-component-firing_by_source)), and the report's latent-groups
 section draws its firing-rate and max-activation histograms once per source.
 
-Switching an existing checkpoint's `--hdf5-path` to a different probing corpus already forces a
-full `build-index` rebuild rather than silently reusing a stale index: the staleness guard already
+Switching an existing checkpoint's `--hdf5-path` to a different probing corpus forces a
+full `build-index` rebuild rather than silently reusing a stale index: the staleness guard
 keys on `hdf5_path`. `zeitgeist compare checkpoints --axis probing-data` compares across it; the
 report's header table shows it as "probing data".
 
@@ -173,7 +169,7 @@ report's header table shows it as "probing data".
 | `/firing_by_source` | `/properties`' `firing_count` and `max_activation`, split by the probing corpus's data-mix component (`source_id`), with each component's token/series denominators. Only for a corpus of two or more sources, written by the same scan as `/firing_index`. Load with `load_firing_by_source(<SAE>)` (`None` when absent). See [§1](#firing-counts-by-data-mix-component-firing_by_source). |
 | `/locality` | per-hop `frac_still_fires` scores + `scope` + each feature's tested `example_counts`. |
 | `/positional` | per-feature positional firing profiles. |
-| `/known_concepts` | each latent's response to the labelled synthetic concept corpus: the 143-wide registered `fingerprint`, the best-concept detection/localization AUCs, and the fixed example activation tracks. No dedicated loader: open the file with `open_analysis_for_read(<SAE>)` and read `file["known_concepts"]` (the review GUI does). |
+| `/known_concepts` | each latent's response to the labelled synthetic concept corpus: the 143-wide registered `fingerprint`, the best-concept detection/localization AUCs, and the fixed example activation tracks. No dedicated loader: open the file with `open_analysis_for_read(<SAE>)` and read `file["known_concepts"]` (the feature atlas does). |
 | `/patch_clusters` | long/tidy per-(feature, shape-cluster) rows from geometricity's shape clustering (shift metric, `max_shift=1`, by default) — `cluster`, `rank`, `n_patches`, `fraction`, `spread`, `medoids` (+ optional `envelope_lo`/`envelope_hi`), plus `caption`/`caption_group` upserted later by captioning (`PATCH_CLUSTER_COLUMNS` in `zeitgeist/io/feature_analysis.py` is the current column list). Load with `load_patch_clusters(<SAE>)`. |
 | `/input_max` | per-(feature, seed) activation-maximization results: `seeds`, `token_ids`, `best_objective`, and the shape-normalized argmax `patches`. Opt-in `--with-input-max`. Load with `load_input_max_patches(<SAE>)`. |
 | `/gift_eval` | SAE-level (not per-feature) GIFT-Eval nCRPS-degradation: the per-config table (one dataset per column) + `aggregate_json` / `warnings_json` attrs and mirrored headline floats. Opt-in `--with-gift-eval`. Load with `load_gift_eval_results(<SAE>)`. |
@@ -200,7 +196,7 @@ Matryoshka BatchTopK and T-SAE (`zeitgeist/saes/tsae/sae.py`) train with a neste
 loss over cumulative prefixes of the latent index: latents `[0, w)` alone must already reconstruct
 the input at every recorded boundary `w`, up to the full `d_sae`. The training cfg's
 `matryoshka_widths` records those boundaries — **CUMULATIVE PREFIX BOUNDARIES ending at `d_sae`,
-not group sizes.** The four configurations that actually exist on disk:
+not group sizes.** Typical configurations:
 
 | Architecture | Expansion | `matryoshka_widths` |
 |---|---|---|
@@ -224,8 +220,7 @@ sae-lens rewrites that export's own `cfg.json` to `architecture: "jumprelu"` and
 time a Matryoshka/T-SAE checkpoint *is* just a JumpReLU SAE; the nested structure only mattered
 for training. `feature_analysis.h5`'s root `sae_architecture` attr is copied straight from that
 rewritten inference cfg, so it reads `jumprelu` for every checkpoint's file on disk and must never
-be used to tell architectures apart. This is why the report has displayed `jumprelu` for every
-Matryoshka/T-SAE checkpoint's architecture field until now. The only place the real answer
+be used to tell architectures apart. The only place the real answer
 survives is the training cfg one directory up, `<run>/final/cfg.json`.
 `zeitgeist.features.latent_groups.true_architecture` reads that (falling back to the inference cfg's value
 only when no training cfg exists at all), and `read_latent_groups` is the corresponding accessor
@@ -233,7 +228,7 @@ for the group structure itself: it returns `None` for a flat SAE or an absent/ma
 cfg, and never raises — a checkpoint whose training cfg is missing or unreadable is exactly as
 ungrouped as one that was never Matryoshka/T-SAE in the first place.
 
-### Three new derived quantities
+### Three derived quantities
 
 Each has a **null value** — the value that means "nothing is happening" — worth knowing before
 reading a report, so a null result (nothing here, correctly) reads differently from a bug (nothing
@@ -249,10 +244,7 @@ here, because something upstream broke):
   remaining slots of the fixed-width `token_activation` row are all-zero padding, and counting
   them as "never fired" examples would deflate both marginals and inflate `lift` by
   `target_examples / hit_count` for any under-filled latent. Computed at render time from
-  `/firing_index/token_activation`; it is **not** a
-  stored `/properties` column. Promoting it to one is the obvious next step if it proves
-  interesting, since that is what would let `compare checkpoints --axis sae-type` put the flat-
-  BatchTopK control beside the grouped families.
+  `/firing_index/token_activation`; it is **not** a stored `/properties` column.
 - **Near-duplicate share** (`zeitgeist/features/latent_groups.py::max_cosine_by_latent`,
   `zeitgeist/features/latent_groups.py::max_cosine_to_earlier_groups`) — L2-normalised decoder directions;
   each common/dense latent's max absolute cosine to any other common/dense latent's row (and,
@@ -279,8 +271,7 @@ here, because something upstream broke):
 The group-resolved locality, geometricity and known-concept shares in the report are taken over
 the *indexed* population — the latents each of those stages actually classified (present in
 `/firing_index`, and for locality possibly further subsampled) — never over the group's raw size.
-That indexed population can be a small fraction of `d_sae`: on one real T-SAE checkpoint
-`/firing_index` held well under half of the latents, so a single group's share can rest on a
+That indexed population can be a small fraction of `d_sae`, so a single group's share can rest on a
 population of only a few hundred latents. The report prints the count beside every share cell for
 exactly this reason (`"27.3% (80/293)"`, never a bare percentage).
 
@@ -292,48 +283,6 @@ persistence column is headed `persistent % (lag N)`: the share of indexed latent
 `phi > 0.1` (`PERSISTENT_PHI`), where N is T-SAE's `temporal_offset` (1 for Matryoshka), so it can
 differ from the lag-1 whole-SAE figure in the Frequency section.
 
-### Measured results (`matryoshka_encoder_block_6_4x_k4`, `tsae_encoder_block_6_4x_k4`)
-
-Recorded here because this doc is a working note and these are what the feature was built to find.
-
-By prefix group, `matryoshka_encoder_block_6_4x_k4` (4x, `k=4`, widths `[384, 768, 1536, 3072]`).
-These were recorded before persistence stopped counting a latent's unfilled `token_activation`
-slots, so the `Persistent` column is the one a re-render would be expected to move:
-
-| Group | Common/dense | Median common/dense firing rate | Hop-0 local | Concept match | Persistent (`phi > 0.1`) |
-|---|---|---|---|---|---|
-| g0 `[0:384]` | 88.0% | 4.7e-4 | 24.2% | 8.4% | 31.4% |
-| g1 `[384:768]` | 88.8% | 1.5e-4 | 15.4% | 1.4% | 25.6% |
-| g2 `[768:1536]` | 77.1% | 4.4e-5 | 6.4% | 0.2% | 17.5% |
-| g3 `[1536:3072]` | 68.9% | 1.2e-5 | 1.7% | 0.3% | 11.8% |
-
-Monotone across every column: inner (earlier) prefixes are more frequent, more locally scoped and
-more concept-aligned than later ones — exactly what the nested reconstruction objective predicts,
-since group 0 alone has to carry the most reconstruction weight.
-
-Prefix FVU on the same checkpoint:
-
-| Latents used | FVU |
-|---|---|
-| 12.5% (384) | 0.591 |
-| 25% (768) | 0.502 |
-| 50% (1536) | 0.451 |
-| 100% (3072) | 0.432 |
-
-`tsae_encoder_block_6_4x_k4` (4x, `k=4`, widths `[614, 3072]`), temporal group 0 vs. the residual
-group 1:
-
-| Group | Persistent | Mono | Hop-0 local |
-|---|---|---|---|
-| g0 `[0:614]` · temporal | 50.3% | 43.2% | 42.6% |
-| g1 `[614:3072]` | 32.6% | 29.7% | 21.0% |
-
-At block 2 the same comparison shows no persistence effect between the two groups — the temporal
-signal this measures is block-dependent, not a universal property of T-SAE's group 0.
-
-Near-duplicate share (whole-SAE, common/dense latents): 0% on `matryoshka_encoder_block_6_4x_k4`, 19.8% on
-`tsae_encoder_block_6_4x_k4`.
-
 ## Report
 
 The report is the final stage of `zeitgeist features analyze` (re-run it — a no-op chain — to
@@ -344,17 +293,17 @@ Renders one self-contained `<SAE>/report/report.html` that consolidates the whol
 appealing plots with prose context and a navigation pane, in this order:
 
 1. **Reconstruction & sparsity** — SAE core metrics (FVU, cosine, L0), the top-k decode curve, and the L0 sparsity histogram, plus GIFT-Eval's nCRPS-degradation summary as an `<h3 id='gift-eval'>` subsection (opt-in) — folded in here rather than kept as its own top-level section, since GIFT-Eval measures the downstream forecast cost of the very reconstruction this section is about; the headline metrics table and the per-config degradation figure stay visible, the full per-config table moves inside a collapsed `<details>`, and when the stage never ran it renders the same inline "optional — not run" note captions uses inside Geometricity, rather than a placeholder section of its own. For a Matryoshka/T-SAE checkpoint this section also gains the prefix-FVU curve (see [Latent groups](#latent-groups)) alongside the top-k decode curve.
-2. **Frequency** — per-latent frequency-class counts (dead/rare/common/dense, the two thresholds, and the measurement's own denominator and expected-count-at-threshold, so a reader can judge whether the count resolves the cut it is making), a "common-or-above latents vs. threshold" sensitivity curve sweeping the rate cut from 1e-8 to 1e-1 (see [below](#the-frequency-thresholds)), the firing-rate histogram (x-axis inverted so the most frequently firing latents sit on the left and the rarest on the right), the max-activation histogram, and the wide "common/dense latents ranked by firing rate" plot — common/dense latents only, rather than all latents with the dead/rare ones clipped onto a floor line, with the caption stating how many were excluded. Thresholds in titles, legends and axis labels are printed with two significant digits (`report_html.fmt_sci` / `fmt_threshold`), since one rounds a cut far enough to misstate it (1/1024 is 9.8×10⁻⁴, not 10⁻³). Every report now also gains a whole-SAE firing-persistence figure here (see [Latent groups](#latent-groups)) — not just the grouped checkpoints, since "does firing cluster in time" is a question about any SAE.
-3. **Latent groups** — present only for a Matryoshka/T-SAE checkpoint, absent entirely (no placeholder) for a flat BatchTopK one: a per-group table plus figures resolving frequency class, locality, geometricity, known-concept match, near-duplication and firing persistence by prefix group, against a whole-SAE reference. On a checkpoint whose `/firing_by_source` exists (a multi-source probing corpus, indexed since the group was added), the by-group firing-rate and max-activation histograms are each followed by the same histogram once per data-mix component, one panel per source, with the whole-mix histogram as a grey outline on shared bins. See [below](#latent-groups) for what the groups are and why the numbers need reading carefully.
-4. **Embedding-space overview** — a subsample of raw block activations and the SAE decoder directions, each projected to 2D via PCA / t-SNE / UMAP. The decoder-direction points are coloured by locality scope with the same palette as the rank plot and the scope pie (shared, so one scope is one colour across the report); latents the locality stage did not classify are drawn gray as `unclassified`, beneath the rest, rather than dropped, so the plot holds every latent its caption counts. The raw-activation embedding depends only on the corpus, activation key and seed — never the SAE — and costs ~60–110 s, so its rendered figure is cached in `<corpus dir>/.report_cache/embedding_raw_activations_<key>.{html,pdf}` (`_raw_activation_figure` in `zeitgeist/features/report.py`), keyed on the corpus's identity (path, size, mtime), the activation key, the seed and a figure version: every report on one corpus (a whole expansion/k/steps sweep of a block) reuses one computation, and entries under an older key are deleted when the new one is written. A corpus directory this user cannot write falls back to a hidden `.embedding_raw_activations_<key>.html` beside the figure's PDF in the report's own `supporting/`. Every report now also gains a whole-SAE decoder-near-duplication figure here (see [Latent groups](#latent-groups)) — the same measure the grouped section resolves by group, shown here as one whole-SAE distribution for every SAE.
+2. **Frequency** — per-latent frequency-class counts (dead/rare/common/dense, the two thresholds, and the measurement's own denominator and expected-count-at-threshold, so a reader can judge whether the count resolves the cut it is making), a "common-or-above latents vs. threshold" sensitivity curve sweeping the rate cut from 1e-8 to 1e-1 (see [below](#the-frequency-thresholds)), the firing-rate histogram (x-axis inverted so the most frequently firing latents sit on the left and the rarest on the right), the max-activation histogram, and the wide "common/dense latents ranked by firing rate" plot — common/dense latents only, rather than all latents with the dead/rare ones clipped onto a floor line, with the caption stating how many were excluded. Thresholds in titles, legends and axis labels are printed with two significant digits (`report_html.fmt_sci` / `fmt_threshold`), since one rounds a cut far enough to misstate it (1/1024 is 9.8×10⁻⁴, not 10⁻³). Every report also includes a whole-SAE firing-persistence figure here (see [Latent groups](#latent-groups)) — not just the grouped checkpoints, since "does firing cluster in time" is a question about any SAE.
+3. **Latent groups** — present only for a Matryoshka/T-SAE checkpoint, absent entirely (no placeholder) for a flat BatchTopK one: a per-group table plus figures resolving frequency class, locality, geometricity, known-concept match, near-duplication and firing persistence by prefix group, against a whole-SAE reference. On a checkpoint whose `/firing_by_source` exists (a multi-source probing corpus), the by-group firing-rate and max-activation histograms are each followed by the same histogram once per data-mix component, one panel per source, with the whole-mix histogram as a grey outline on shared bins. See [below](#latent-groups) for what the groups are and why the numbers need reading carefully.
+4. **Embedding-space overview** — a subsample of raw block activations and the SAE decoder directions, each projected to 2D via PCA / t-SNE / UMAP. The decoder-direction points are coloured by locality scope with the same palette as the rank plot and the scope pie (shared, so one scope is one colour across the report); latents the locality stage did not classify are drawn gray as `unclassified`, beneath the rest, rather than dropped, so the plot holds every latent its caption counts. The raw-activation embedding depends only on the corpus, activation key and seed — never the SAE — and costs ~60–110 s, so its rendered figure is cached in `<corpus dir>/.report_cache/embedding_raw_activations_<key>.{html,pdf}` (`_raw_activation_figure` in `zeitgeist/features/report.py`), keyed on the corpus's identity (path, size, mtime), the activation key, the seed and a figure version: every report on one corpus (a whole expansion/k/steps sweep of a block) reuses one computation, and entries under an older key are deleted when the new one is written. A corpus directory this user cannot write falls back to a hidden `.embedding_raw_activations_<key>.html` beside the figure's PDF in the report's own `supporting/`. Every report also includes a whole-SAE decoder-near-duplication figure here (see [Latent groups](#latent-groups)) — the same measure the grouped section resolves by group, shown here as one whole-SAE distribution for every SAE.
 5. **Locality** — each feature's locality-scope class as a pie chart with leader-line count/percentage annotations per slice, clearer than a bar chart for this small fixed set of categories (with the `too few examples` slice split out of `nonlocal`, see §4b), the median survival fraction by preserved hop, and the survival ECDF per hop with each latent's own binomial bar drawn on it. The ECDF caption's "clear their own bar" count is decided on integer counts exactly as the stage's verdict is (`rint(score · n) >= rint(bar · n)`): comparing the float32-stored fraction with the float64 bar instead flips roughly half of the latents sitting exactly on their bar to "fail".
-6. **Geometricity** — geometricity's mono/duo/poly shares (now the same pie-with-leader-lines treatment), per-class ID lists, and a shape-cluster-count histogram, merged with captioning's status/coverage figures (an inline note if captioning didn't run) — one section, since captioning only names the same shape clusters geometricity already found. Renamed from "Shape clusters": the section covers geometricity as a whole, not just the clustering step — "shape cluster" stays the right term for the clustered objects themselves. The captioning figures (or its "not run" note) sit under their own `<h3>Captioning</h3>` sub-heading within this section, rather than blending into the geometricity prose above them.
+6. **Geometricity** — geometricity's mono/duo/poly shares (as a pie with leader lines), per-class ID lists, and a shape-cluster-count histogram, merged with captioning's status/coverage figures (an inline note if captioning didn't run) — one section, since captioning only names the same shape clusters geometricity already found. The section covers geometricity as a whole, not just the clustering step; "shape cluster" is the term for the clustered objects themselves. The captioning figures (or its "not run" note) sit under their own `<h3>Captioning</h3>` sub-heading within this section, rather than blending into the geometricity prose above them.
 7. **Feature browser** — the per-latent drill-down behind that section: pick a latent to see each of its shape-cluster medoids, its share, and its LLM caption (client-side, from one embedded JSON payload — see `zeitgeist/features/shape_browser.py`; its CSS and JS are plain files in `zeitgeist/report_assets/`, read with `report_html.load_asset` and filled into the page with `fill_template`, as are the report's own stylesheet and navigation script). The only section skipped outright (no placeholder) when geometricity never ran, since the aggregates above it already say so. For a grouped checkpoint each latent's card also shows its group as a chip, and a group filter (hidden for a flat SAE) composes with the existing geometricity/scope/frequency-class filters.
 8. **Position Affinity**.
 9. **Input maximization** — opt-in; when it ran, an objective histogram plus the headline figure: per feature, the best correlation of its optimized input against its own shape-cluster medoids, split by locality scope (does input maximization recover the shapes a feature responds to, and does it work better for local features?).
 10. **Compute cost**, **Run configuration**, **Debug**.
 
-Input-max is now the only opt-in stage that still gets a section of its own, rendering as a short
+Input-max is the only opt-in stage that still gets a section of its own, rendering as a short
 placeholder when it wasn't run; GIFT-Eval and captions are both inline notes instead of sections —
 GIFT-Eval folded into "Reconstruction & sparsity", captioning into "Geometricity" under its own
 "Captioning" sub-heading — since each rides
@@ -370,12 +319,12 @@ vector (PDF) copy of every figure. Those are not a mirror — the figures are re
 there is no other copy of them. It also writes `<SAE>/report/paper/`: paper-ready variants of a
 few figures (single-column size, paper fonts, no title or in-figure notes, which go in the paper's
 caption instead), drawn from the same data as their report twin and not embedded in the HTML —
-today only `positional_heatmap.pdf`. **No table is mirrored.** The report used to also write
+only `positional_heatmap.pdf`. **No table is mirrored.** The report writes no
 `properties.csv`, `summary_stats.json`, `provenance.json`, `timings.json`, `locality_scores.csv`,
 `patch_clusters.csv`, `captions.json`, `gift_eval_per_config.csv`, `gift_eval_aggregate.json`,
-`positional_profiles.csv` and `input_max_patches.csv`; every one was a second copy of data that
-already lived in `feature_analysis.h5` (or, for `captions.json`, in `exploration/`), and each went
-stale the moment a stage re-ran without the report.
+`positional_profiles.csv` or `input_max_patches.csv`: each would be a second copy of data that
+already lives in `feature_analysis.h5` (or, for captions, in `exploration/`), and would go stale
+the moment a stage re-ran without the report.
 
 Read any of them on demand instead, as CSV or JSON on stdout:
 
@@ -388,7 +337,7 @@ uv run zeitgeist features dump <group> --sae-path <SAE> [--format csv|json] [--o
 `exploration/feature_captions/*/caption.json` records, consolidated). Tabular groups default to
 CSV, mapping groups to JSON. `dump` calls the same `zeitgeist.io` reader the report calls and
 writes nothing back, so it can never disagree with the report or go stale. The Debug section's
-file table now just *points at* `feature_analysis.h5`, `sae_core_metrics.json` and the
+file table *points at* `feature_analysis.h5`, `sae_core_metrics.json` and the
 `exploration/` dirs.
 
 ---
@@ -421,8 +370,8 @@ and the two denominators — see [below](#the-frequency-thresholds) for why.
 These columns cover **all** `d_sae` latents (dead ones have `firing_count` 0, and `firing_rate`/
 `frequency_class` 0/`"dead"` once derived). The counts are also reachable through
 `FeatureFiringIndex.firing_counts` / `.firing_rates` / `.frequent_ids` on `/firing_index`, which
-derive the same way (`frequent_ids` is the common-or-dense subset). `FeatureStats` and the old
-`feature_stats.json` / random-eval-pool mirror are gone — the counts live only in `/properties`.
+derive the same way (`frequent_ids` is the common-or-dense subset). The counts live only in `/properties`;
+there is no separate stats file.
 
 ### Firing counts by data-mix component (`/firing_by_source`)
 
@@ -449,11 +398,11 @@ The group attrs repeat `/firing_index`'s scan identity: `d_sae`, `scanned_series
 `/firing_index` `built_at` the same call wrote. `load_firing_by_source` returns `None` when that
 stamp no longer matches, i.e. when the index was rebuilt by code that didn't write the group.
 
-It is written only when the split means something. A legacy corpus with no `source_id`, a
+It is written only when the split means something. A corpus with no `source_id`, a
 single-source corpus, or one whose `source_id` disagrees with its rows or `probing_sources`
 (warned) gets no group, and a rebuild from such a corpus deletes any group left from an earlier
-scan. The group is **not** part of `build-index`'s staleness check: a checkpoint indexed before it
-existed stays current on a bare re-run, and gains it only on `build-index --force` (a full rescan,
+scan. The group is **not** part of `build-index`'s staleness check: an index built
+without it stays current on a bare re-run, and gains it only on `build-index --force` (a full rescan,
 which also invalidates every downstream group). The report skips the split figures until then.
 
 ### The frequency thresholds
@@ -466,16 +415,14 @@ per series on average (`firing_count > firing_denominator_series`) — that cut 
 checkpoint's own `firing_denominator_series` rather than a fixed fraction, since tokens-per-series
 is a model property (64 for chronos2/chronos_bolt/tirex2, 32 for timesfm3/toto2, 1024 for
 flowstate), and a fixed fraction like 1/64 would silently mean something different on each.
-`common` and `dense` together are exactly what earlier code called "live": every per-latent stage
-(patch clustering, locality, captioning, export) keeps analyzing that same union under the new
-names, deliberately excluding `rare` (and `dead`) because a rare latent still fires too seldom for
-those stages to say anything trustworthy about it.
+`common` and `dense` together are the "live" latents: every per-latent stage (patch clustering,
+locality, captioning, export) analyzes that union, deliberately excluding `rare` (and `dead`)
+because a rare latent still fires too seldom for those stages to say anything trustworthy about it.
 
-The common threshold replaces an accidental one: liveness used to mean "fired at least once in a
-65,536-token random eval pool" (`--eval-tokens`, now deleted), i.e. a silent cut at ~1.5e-5 where a
-latent sitting exactly on the boundary was called dead 37% of the time (`e^-1`). Measured across
-six SAEs, the old rule and a 1e-5 cut agree to within a few latents, while 1e-6 recovers 269–2234
-latents per SAE that do fire and were being discarded (today's `rare`, not `dead`).
+The common threshold is an explicit rate cut, not an accident of sampling. A rule such as "fired
+at least once in a 65,536-token random eval pool" would amount to a silent cut at ~1.5e-5, where a
+latent sitting exactly on the boundary is called dead 37% of the time (`e^-1`). At 1e-6, latents
+that do fire are `rare`, not `dead`.
 
 Neither threshold is a CLI flag. The report plots the common-or-above latent count across the whole
 measured threshold range (1e-8 to 1e-1, the "common-or-above latents vs. threshold" figure in the
@@ -483,22 +430,17 @@ Frequency section, with the dense threshold marked for reference), so any other 
 want is readable straight off that curve without recomputing anything — and because `firing_rate`/
 `frequency_class` are derived on read rather than stored, changing `COMMON_MIN_FIRING_RATE` and
 re-rendering the report is all a change of the common threshold costs; no checkpoint needs
-rebuilding. (A file whose `/properties` still carries `firing_rate`/`is_live`/`frequency_class` as
-*stored* columns from before this derivation existed has them dropped — `RETIRED_PROPERTY_COLUMNS`
-— the next time anything upserts into `/properties`, so a stale, differently-defined rate or class
-can never keep answering reads that should go through the derivation above.)
+rebuilding. (Stored `firing_rate`/`is_live`/`frequency_class` columns, listed in
+`RETIRED_PROPERTY_COLUMNS`, are dropped the next time anything upserts into `/properties`, so a
+stale, differently-defined rate or class can never answer reads that should go through the
+derivation above.)
 
 **Provenance: `full_scan` vs `activation_mask`.** `/properties`' `firing_count_source` attr says how
 the stored counts were measured. `"full_scan"` means exact counts over every token of the scanned
 window (what a normal `build-index` run produces). `"activation_mask"` means they were recovered
-from the already-stored 10% `/activation_mask` bitmap instead. That was a one-off migration path for
-checkpoints built before per-latent firing counts existed; **it has since been removed**, because
-every checkpoint in the fleet had already been migrated, so nothing could still trigger it. The
-value survives on those checkpoints and still means what it says. The recovery validated
-against the exact full-window firing-series counts in `/firing_index/hit_counts` (uncapped rows
-only) at median relative error −1.2% / +1.4% on two checkpoints — good enough to report, but a 10%
-sample rather than the exact total, so `build-index --force` replaces it with `"full_scan"` counts
-whenever a real re-scan is affordable. The report's Frequency-section note says which source a
+from the already-stored 10% `/activation_mask` bitmap instead. No current code path writes that
+value, but where it is present it means what it says: a 10% sample rather than the exact total,
+which `build-index --force` replaces with `"full_scan"` counts. The report's Frequency-section note says which source a
 given file used whenever it is not `"full_scan"`.
 
 ---
@@ -530,10 +472,9 @@ its **firing tokens**. Consequences:
 
 Selection is **reservoir sampling** (Algorithm R) over the scanned window, seeded by `--seed`,
 so every firing series has the same `min(1, target_examples / n_firing_series)` chance of being
-stored no matter where it sits in the corpus. This replaced an earlier "first `target_examples`
-in ascending corpus order" scheme, which biased the sample toward the head of the corpus — a
-non-issue for a shuffled synthetic corpus, a real one for any corpus grouped by dataset or
-provenance. The sample does not depend on `--batch-series`. Hits are written ascending by
+stored no matter where it sits in the corpus. Taking the first `target_examples` in ascending corpus order would instead bias the sample toward
+the head of the corpus — a non-issue for a shuffled synthetic corpus, a real one for any corpus
+grouped by dataset or provenance. The sample does not depend on `--batch-series`. Hits are written ascending by
 `series_id`; that order carries no meaning and is **not** an activation ranking — "max-activating"
 enters only downstream, where each consumer takes the argmax *patch within* a stored series.
 
@@ -556,15 +497,15 @@ scan window the run asked for, `start_series` / `end_series` (`end_series` is `-
 of the corpus", so two runs are compared on what they *asked*, knowable before the corpus is
 opened); with `target_examples` they are the scan-sizing attrs `build-index`'s staleness guard
 compares. This group is
-the shared input for §4, §5/§6, and §8 — §7 (captioning) no longer reads it directly, since it
+the shared input for §4, §5/§6, and §8 — §7 (captioning) does not read it directly; it
 consumes the `/patch_clusters` summary §5/§6 already derived from it. Load with
 `load_feature_firing_index(<SAE>)` (accepts the SAE dir or the `.h5` path).
 
 **Chunking.** `token_activation` is chunked **one feature per chunk**
 (`(1, target_examples, n_tokens)` at the defaults, ~256 KB). Every consumer reads a single
 feature at a time — `hits_for` slices `[row, :count]` — so a chunk spanning several features
-makes each read decompress its neighbours too. h5py's auto-chunking used to pick
-`(55, 63, 8)` here, i.e. 55 features per chunk. `write_group(..., chunks=...)` sets it, sized
+makes each read decompress its neighbours too. h5py's auto-chunking would pick
+e.g. `(55, 63, 8)` here, i.e. 55 features per chunk, so the chunk shape is set explicitly. `write_group(..., chunks=...)` sets it, sized
 by `rows_per_chunk` so a small `--target-examples` still yields a sensibly sized chunk.
 
 ---
@@ -587,15 +528,13 @@ from the other, so both are kept:
 | answers | how strongly, and on which patch, a feature fired in its stored examples | did feature *f* fire on patch *p* of series *s* — including where it did **not** |
 | cannot answer | token-weighted statistics, or "which features fired on series *s*" | how *strongly* anything fired, or anything outside the sample |
 
-Neither structure answers "how often does a feature fire" any more — that question moved to
+Neither structure is where "how often does a feature fire" is answered — that is
 `/properties/firing_count` / `firing_series_count` (§1), exact over the whole scanned window and
 covering all `d_sae` latents, from the very `FiringExamplesConsumer` pass that also builds
-`/firing_index`. So the mask is no longer the only all-feature source of firing frequencies; what
-it is still for is what an exact count can't give: per-position frequencies (deriving these now
-needs a manual reduction over `packed_mask` — the canned per-feature helpers were dropped, see
-the note below), "which features fired on series *s*", and a cheap 10%-sample frequency estimate
-(what the retired `activation_mask` migration used, and what `firing_count_source` still records
-on the checkpoints it ran on). The firing index remains the only source of magnitudes. Any
+`/firing_index`. So the mask is not the only all-feature source of firing frequencies; it is for
+what an exact count can't give: per-position frequencies (a manual reduction over `packed_mask`;
+there are no canned per-feature helpers), "which features fired on series *s*", and a cheap
+10%-sample frequency estimate (what `firing_count_source == "activation_mask"` records). The firing index remains the only source of magnitudes. Any
 per-feature count or percentage is derived from the mask on demand; no scalar is mirrored between the groups.
 
 | Property | Meaning | Persisted? | Where |
@@ -604,7 +543,7 @@ per-feature count or percentage is derived from the mask on demand; no scalar is
 | per-feature firing mask `(n_series, n_patches)`, per-series firing counts | unpacked per-feature view / reductions over it | ❌ not stored; no canned helper | unpack `/activation_mask/packed_mask` yourself — feature `f` is bit `f % 8` (little bit order) of byte `f // 8` on the last axis |
 
 `load_activation_mask_index` (`zeitgeist/io/activation_mask_index.py`) returns an
-`ActivationMaskIndex`, now a metadata handle only: `shape`, `source_series_ids`, `finite_tokens`.
+`ActivationMaskIndex`, a metadata handle only: `shape`, `source_series_ids`, `finite_tokens`.
 
 Group attrs: `n_features`, `n_series`, `n_patches`, `bitorder`, `seed`, `built_at`,
 `finite_token_count` (tokens actually measured — excludes non-finite patches, so a rate derived
@@ -615,19 +554,16 @@ staleness guard compares) and `sample_fraction` (the *realized* `n_series / sour
 which differs from the request by rounding). The series
 sample is drawn from the scanned `[start, end)` window (so `--end-series` smoke runs stay cheap).
 The group is replaced in place, so a crashed build leaves a partial group — rerun with `--force`.
-`firing_counts_by_feature_and_patch()` and the percentage variant that used to live here were
-dropped as unused once §1's exact counts existed, `firing_counts_by_feature()` (per-feature
-token/series counts over the mask's sample) followed once the migration path it existed for was
-retired, and `feature_mask()` / `firing_counts_by_series()` after it — nothing in the library
-called any of them.
+There are no canned per-feature count helpers on the handle; §1's exact counts cover that need,
+and anything else is a reduction over `packed_mask`.
 
 **Chunking.** Physical axes are `(series, patch, packed feature byte)`, and the chunk
 **splits the packed-feature axis** — `(256, 64, 16)` at the reference shape, ~256 KB.
 Reading one feature's mask reads the byte-column `[:, :, f // 8]`, so its cost is the chunk's extent
 along *that* axis alone: leaving the axis whole (the obvious layout, since writes are
-series-major) made reading one feature decompress the entire 3.7 GB logical bitmap. Splitting
-it measured **~26× faster** for a single-feature read and ~4% slower for the full-scan aggregates,
-and the smaller blocks compress slightly *better* (98.3 → 87.2 MB on the reference file).
+series-major) makes reading one feature decompress the entire 3.7 GB logical bitmap. Splitting
+it makes a single-feature read far cheaper at a small cost for full-scan aggregates, and the
+smaller blocks compress slightly *better*.
 
 **Chunk cache.** Each write covers only the sampled rows of one scan batch, so it is a
 partial-chunk write. h5py's default 1 MiB chunk cache is smaller than one chunk, so without
@@ -641,11 +577,8 @@ recompresses the whole chunk on every touch.
 Orchestration: `zeitgeist/locality/measure.py`; scorers: `zeitgeist/locality/methods.py`;
 CLI: `zeitgeist features measure-locality`. Requires the firing index.
 
-> **Why so few features come out local, and how to test that:** see
-> [`docs/locality_measures.md`](locality_measures.md) — an audit of this stage (the
-> instance-norm confound and marginal firing examples meeting a binary gate), the alternatives
-> from the literature, and `zeitgeist compare locality-sweep`, which sweeps them all and renders
-> its own report.
+> **Alternative measures:** `zeitgeist compare locality-sweep` compares the perturbation,
+> attention and gradient locality scorers and renders its own report.
 
 **The verdict** is an exact one-sided binomial test, taken at each feature's *own* number of
 scored examples n: H0 "the latent survives at most a ρ = 0.9 share of perturbed copies" at level
@@ -684,8 +617,8 @@ Runs perturbation locality for `num_hops = 0 … max_hops` (default 3).
 | `example_counts` | per-feature number of indexed examples actually tested (the binomial test runs at *this* n, not the nominal `examples_per_feature`) | ✅ | `/locality/example_counts` (i64), read with `load_locality_example_counts` |
 | `examples_per_feature` (= K), `binomial_critical_count` (= c) | the size of the experiment, **not** the bar any one feature is judged against — see the caveat below | ✅ | `/locality` attrs (+ `scope_labels`, `max_hops`, `seed`, `devices`, `model_id`, `built_at`) |
 | perturbation provenance | exactly which perturbation produced the result, plus the readout used and the binomial design | ✅ | `/locality` attrs `perturbation_json` (from `Perturbation.describe()`), `perturbation`, `readout`, `ratio_tolerance`, `rho`, `alpha`, `rho1`, `beta` |
-| what the run consumed | the SAE, corpus and block it read — recorded here, not on the file root (`measure-locality` no longer touches root provenance or `git_commit`) | ✅ | `/locality` attrs `sae_path`, `hdf5_path`, `activation_key` |
-| staleness key | what a stored group must match to be reused: every `LocalityConfig` knob except the two batch sizes (how the work was spread, not what was asked), the binomial design (`rho`/`alpha`/`rho1`/`beta`), the perturbation `recipe_revision`, and the inputs those were asked of — `firing_index_built_at` (renewed by every `build-index` rebuild) and `sae_weights_sha256` | ✅ | `/locality` attrs. A group that predates `firing_index_built_at`, `sae_weights_sha256` or the binomial design is accepted as current once and stamped (`accept_absent`), not re-measured |
+| what the run consumed | the SAE, corpus and block it read — recorded here, not on the file root (`measure-locality` does not touch root provenance or `git_commit`) | ✅ | `/locality` attrs `sae_path`, `hdf5_path`, `activation_key` |
+| staleness key | what a stored group must match to be reused: every `LocalityConfig` knob except the two batch sizes (how the work was spread, not what was asked), the binomial design (`rho`/`alpha`/`rho1`/`beta`), the perturbation `recipe_revision`, and the inputs those were asked of — `firing_index_built_at` (renewed by every `build-index` rebuild) and `sae_weights_sha256` | ✅ | `/locality` attrs. A group lacking `firing_index_built_at`, `sae_weights_sha256` or the binomial design is accepted as current once and stamped (`accept_absent`), not re-measured |
 | intermediate shards | resumable per-worker output, resumed from by feature id whatever the `--devices` count | ⚠️ transient | `<SAE>/feature_analysis.h5.locality.parts/<attempt>_worker_NN.npz` (deleted after the merge) |
 
 `save_locality_results` replaces only the `/locality` group and the two `/properties` columns —
@@ -696,16 +629,13 @@ the firing index and mask groups are left intact.
 > buys 95% power at p = 0.95; a feature indexed with 160 examples gets ~72%, and one with 100
 > gets ~44% — so a genuinely local feature can easily be recorded `nonlocal`. Worse, **below
 > n = 29 the critical count exceeds the number of trials**, so a local verdict is arithmetically
-> impossible and the label is unfalsifiable rather than measured. On
-> `batchtopk_encoder_block_2_6x_k8`, 41 of 870 features fall below K (median n = 160) and 4 are
-> in the impossible regime (n = 5, 6, 7, 12). The `/properties` scope column itself does not
+> impossible and the label is unfalsifiable rather than measured. The `/properties` scope column itself does not
 > distinguish these cases from a real global verdict — filter on `/locality/example_counts` before
 > quoting a global share from the raw table. The report's locality-scope pie does this filtering
 > for you: `zeitgeist.features.summary.summarize_latents` counts, via `critical_fraction`, how many
 > `nonlocal` latents could never have cleared the exact test at their own example count and splits
 > them into their own `too few examples` slice, so `nonlocal` in the pie means "tested and found
-> global" again. The sweeps behind the verdict's recipe are in
-> [docs/locality_measures.md](locality_measures.md).
+> global".
 
 ---
 
@@ -713,12 +643,12 @@ the firing index and mask groups are left intact.
 
 `zeitgeist/features/geometricity.py`, CLI `zeitgeist features measure-geometricity`. Clusters a feature's
 activating patches by shape — the shift-tolerant metric at `max_shift=1` (`--max-shift`) by
-default, not DTW: the sweep found that tolerating a one-step misalignment merges the shapes a
+default, not DTW: tolerating a one-step misalignment merges the shapes a
 reader calls the same, and the warping metrics cost far more without partitioning any better —
 and classifies by the cluster-share distribution. One `GeometricityResult` per feature.
 
 The verdict is a function of the two largest non-`"diverse"` cluster shares (`top1 >= top2`) and
-**two** thresholds, both exposed as CLI flags and both shipping at the same value:
+**two** thresholds, both exposed as CLI flags and both defaulting to the same value:
 
 | | Test | Flag | Default |
 |---|---|---|---|
@@ -728,15 +658,10 @@ The verdict is a function of the two largest non-`"diverse"` cluster shares (`to
 
 `mono` has to be tested first and win, not just happen to: `top1 >= threshold` already implies
 `top1 + top2 >= threshold`, so every `mono` feature would also pass the `duo` test. `zeitgeist
-compare cluster-sweep` sweeps both thresholds one at a time (0.5 to 0.8) against the shipping
+compare cluster-sweep` sweeps both thresholds one at a time (0.5 to 0.8) against the default
 clustering and plots every sampled feature in the `(top1, top2)` plane with both boundaries drawn
 over it — which is how to tell a threshold sitting in empty space (safe to move) from one cutting
 through a crowd of features.
-
-**Renaming the third label from `"other"` to `"poly"` makes an existing `geometricity_label`
-column stale** — any `feature_analysis.h5` written before this change still has `"other"` rows.
-Re-running `measure-geometricity` fixes it, and it has to re-cluster from scratch anyway: the
-clustering defaults changed in the same pass (§6).
 
 | Property | Meaning | Persisted? | Where |
 |---|---|---|---|
@@ -749,7 +674,7 @@ clustering defaults changed in the same pass (§6).
 The `/properties` columns above are the single source of truth for the per-feature scalars; the
 human-readable geometricity summary (mono/duo/poly counts + per-class feature-ID lists, plus a
 histogram of `n_clusters`) is rendered into the report's "Geometricity" section from these
-columns — there is no separate geometricity Markdown or JSON any more. Its pie chart's denominator
+columns — there is no separate geometricity Markdown or JSON. Its pie chart's denominator
 is every common/dense, measured latent — status `"ok"` or `"too_few_patches"`, via
 `zeitgeist.features.summary.summarize_latents` — not just `"ok"`, so a `"too few patches"` slice sits
 alongside mono/duo/poly instead of those latents quietly falling out of the share; `"dead"` and
@@ -770,15 +695,15 @@ one entry point for all of them, `cluster_patches(metric=…)` the one-call fron
 `cluster_from_distances` cuts a precomputed distance matrix so a caller
 comparing many configurations pays for the distances once); the shift-tolerant metric at
 `max_shift=1`, cut by distance threshold, is what geometricity (§5) uses to build a feature's
-clusters, and it is now the **one** clustering shared by geometricity and captioning (§7) — there is no separate
-Euclidean clustering step captioning used to run on its own. A cluster's per-member data (every
+clusters, and it is the **one** clustering shared by geometricity and captioning (§7); captioning runs no
+clustering of its own. A cluster's per-member data (every
 activating patch, its distance to the medoid, the dendrogram internals) stays ephemeral — rebuilt
 from the firing index whenever geometricity (re)clusters a feature — but the small per-cluster
 *summary* (`PatchClusterResult.cluster_summary()`) is what geometricity persists into
 `/patch_clusters`, and it is what captioning and the report's feature browser both read; nothing
 downstream of that summary re-clusters or re-reads the corpus.
 
-**The defaults that decide the shipping clustering live in exactly one place**: module
+**The defaults that decide the default clustering live in exactly one place**: module
 constants at the top of `zeitgeist/clustering/patches.py` — `DEFAULT_METRIC` (`"shift"`),
 `DEFAULT_MAX_SHIFT` (1), `DEFAULT_DISTANCE_THRESHOLD_FACTOR` (0.8), `DEFAULT_LINKAGE_METHOD`
 (`"average"`) and `DEFAULT_MIN_CLUSTER_FRACTION` (0.05). `measure-geometricity`'s CLI flags, the
@@ -786,9 +711,9 @@ constants at the top of `zeitgeist/clustering/patches.py` — `DEFAULT_METRIC` (
 `features analyze` pass it through as one object; the metric is not a knob of it), and
 `zeitgeist.clustering.sweep.SHIPPING_CONFIG` all read these instead of repeating the numbers, and a
 test pins the CLI's parsed defaults against them knob by knob so the copies cannot drift apart.
-The pipeline does not run the MAD outlier test at all: once the size floor became a *share* of a
-feature's own patches rather than a raw count, the sweep found the test moving only 0.2 % of
-patches — it was doing no work once the floor did that job on its own. It survives only as one
+The pipeline does not run the MAD outlier test at all: with the size floor a *share* of a
+feature's own patches rather than a raw count, the test does no work once the floor does that job
+on its own. It exists only as one
 axis of the sweep, the `outlier_mad_multiplier` keyword of `cluster_from_distances` (default
 `inf`, i.e. off), which `cluster_patches` does not expose.
 
@@ -799,7 +724,7 @@ axis of the sweep, the `outlier_mad_multiplier` keyword of `cluster_from_distanc
 | `diverse_reason` per patch | *why* a patch is `"diverse"`: `"small_cluster"` (its whole raw cluster held less than `min_cluster_fraction` — default 5 % — of the feature's own patches; a share, not a raw count, so it means the same thing whether the feature has 60 patches or 1000) or `"outlier"` (the MAD test rejected it from a cluster that was kept; only ever set by the sweep's MAD axis, see above) | ❌ (per-member; `compare cluster-sweep` reports the two shares) |
 | `distance_to_cluster_medoid` per patch | distance (in the clustering metric) to the cluster medoid | ❌ (per-member); ✅ as `spread` (mean over members) per cluster |
 | `linkage_matrix`, `raw_cluster_ids`, resolved `distance_threshold` | dendrogram internals | ❌ |
-| `medoid_shape` per cluster | the real member patch closest to all others — the **only** cluster prototype, and the one `zeitgeist.features.captioning` captions. A coordinate-wise mean and a DTW barycenter (DBA) were tried and dropped: under a shift-tolerant metric the misalignment they existed to absorb is already gone, a real patch can't blur together members that are the same shape but phase-shifted the way an average can, and the barycenter was the single most expensive step in a sweep | ✅ | `/patch_clusters/medoids` |
+| `medoid_shape` per cluster | the real member patch closest to all others — the **only** cluster prototype, and the one `zeitgeist.features.captioning` captions. There is no coordinate-wise mean or DTW barycenter (DBA) prototype: under a shift-tolerant metric the misalignment they would absorb is already gone, a real patch can't blur together members that are the same shape but phase-shifted the way an average can, and the barycenter would be the single most expensive step in a sweep | ✅ | `/patch_clusters/medoids` |
 | `envelope(lo, hi)` per cluster | the 10th/90th-percentile band of member values at each timestep | ✅ | `/patch_clusters/envelope_lo`, `envelope_hi` |
 | `fraction` / `n_patches` per cluster | that cluster's share / count of the feature's activating patches | ✅ | `/patch_clusters/fraction`, `n_patches` |
 | `cluster_order`, `representatives()`, `members()` | ranking / example-selection helpers | ❌ |
@@ -822,7 +747,7 @@ silently rendering every one-at-a-time question as blank columns — re-run with
 rebuild it. It also records how its features were chosen (`feature_selection`, the feature
 browser's `browser_selection` / `browser_clusters`, and `patch_size` / `max_patches` /
 `min_patches`) as attrs, and `run_cluster_sweep` re-sweeps whenever any of them disagrees with
-the request (an artifact predating one reads as not matching) instead of rendering another
+the request (an artifact lacking one reads as not matching) instead of rendering another
 request's answer.
 
 ---
@@ -847,11 +772,11 @@ activation corpus. Two LLM passes over those per-cluster summaries:
    forbidden by the prompt.
 
 **Every cluster the clustering step kept is captioned** — there is no coverage target or
-largest-first cutoff any more. Which patches form a describable cluster at all is decided **once**,
+largest-first cutoff. Which patches form a describable cluster at all is decided **once**,
 by `zeitgeist.clustering.patches`'s own `min_cluster_fraction` (§6): a second floor at captioning time could
 only ever be redundant with that one, since anything the clustering step already dissolved into
 `diverse` never reaches captioning as a cluster to begin with. `--max-clusters`
-(`MAX_CAPTIONED_CLUSTERS` = `1 / min_cluster_fraction` = **20** at the shipping 5 % floor) survives
+(`MAX_CAPTIONED_CLUSTERS` = `1 / min_cluster_fraction` = **20** at the default 5 % floor) survives
 only as a hard safety cap against a runaway LLM bill if that floor is ever turned off, as one axis
 of `compare cluster-sweep` does — the pipeline's own floor keeps a feature to at most 20 clusters
 by construction, so the cap is unreachable in normal operation, and its `too_fragmented` status is
@@ -874,12 +799,11 @@ in a per-feature directory, because it does not fit a flat table.
 | full record: per-cluster `fraction`/`n_patches`/`medoid`/`caption`, `captioned_clusters`, merged `groups`, `model`/`effort`, token `usage`, and the reuse key (`"clustering"` marker, `shapes_sha256`) | everything `caption_feature` learned, plus what it was captioned against: which `/patch_clusters` cut (e.g. `"shift1@0.8/average/floor=0.05"`) and a hash of the medoid shapes the LLM was shown | ✅ | `<SAE>/exploration/feature_captions/feature_<id>/caption.json` |
 | rendered prompts + raw responses | every LLM exchange, for prompt debugging | ✅ | `.../feature_<id>/prompts.txt` |
 
-Since every shape cluster is now captioned, `fraction_uncaptioned` is `0.0` whenever
+Since every shape cluster is captioned, `fraction_uncaptioned` is `0.0` whenever
 `status == "ok"` — it is only ever positive when captioning did not run at all
 (`too_fragmented`), where it covers exactly the shape mass that got no caption.
 
-There is no per-feature `overview.pdf` any more — captioning no longer clusters or holds member
-patches to draw one.
+There is no per-feature `overview.pdf`: captioning holds no member patches to draw one.
 
 LLM calls go through one shared `OpenAI` client whose retrying is the SDK's own
 (`OpenAI(max_retries=max_attempts - 1)`, `--max-attempts`, default 4): it retries exactly the
@@ -894,9 +818,9 @@ medoid (what the LLM is shown — after a rebuilt firing index and re-clustering
 a different shape under the very same knobs). The `"clustering"` marker (e.g.
 `"shift1@0.8/average/floor=0.05"`) packs every knob that can move a patch from one cluster to
 another: the metric (with its shift window), the dendrogram cut, the linkage and the relative size
-floor, read from `/patch_clusters`' attrs; a `/mad=…` fragment appears only for a group an older
-pipeline clustered with the MAD test switched on. A record written before `model`, `effort` and
-`shapes_sha256` were recorded is accepted once and upgraded in place, so the strict check applies
+floor, read from `/patch_clusters`' attrs; a `/mad=…` fragment appears only for a group
+clustered with the MAD test switched on. A record lacking `model`, `effort` and
+`shapes_sha256` is accepted once and upgraded in place, so the strict check applies
 from the next run on. The reuse check is keyed off that key rather than the
 HDF5 `caption` column: `measure-geometricity` rewrites `/patch_clusters` from scratch whenever it
 does anything at all — including a run that only widens `--max-features` and resumes every
@@ -915,8 +839,7 @@ re-bought, because `shapes_sha256` no longer matches.
 
 ## 8. Positional fingerprint ("where in the series does the feature fire?")
 
-`zeitgeist/features/positional.py`. Computed from `/firing_index` and, as of the `features analyze`
-pipeline, **persisted** (previously recomputed every run).
+`zeitgeist/features/positional.py`. Computed from `/firing_index` and **persisted**.
 
 | Property | Meaning | Persisted? | Where |
 |---|---|---|---|
@@ -963,9 +886,8 @@ batches — so the whole measurement is tested on a fabricated dictionary.
 
 The **registered fingerprint** is 143 wide for this corpus, one row per latent.
 `fingerprint_layout` in `zeitgeist/features/known_concepts.py` is the single definition of its column
-spans — the group mirrors them in its `fingerprint_layout` attr, and the review GUI derives
-them per file from the group's own `concept_count` (`zeitgeist.atlas.examples.fingerprint_columns`)
-rather than hardcoding offsets, so a corpus with another number of concepts still reads right:
+spans — the group mirrors them in its `fingerprint_layout` attr, so a corpus with another number
+of concepts still reads right without hardcoded offsets:
 
 | Columns | Content |
 |---|---|
@@ -997,7 +919,7 @@ Group attrs: `source_path` (repo-relative) + `source_sha256` of the corpus file,
 
 `/known_concepts` is the **source** for the three `known_*` scalars: every consumer that needs
 `concept`, `concept_auc` or `localization_auc` together with the arrays they were derived from —
-the review GUI — reads them from the group. The same three values are
+the feature atlas — reads them from the group. The same three values are
 *also* upserted into `/properties`, purely so the one per-latent scalar table stays complete for
 whole-table browsing (the report's property tables). No code path reads them from both places.
 
@@ -1008,9 +930,8 @@ is the only thing that distinguishes them (the report's "concept match" share ap
 `KNOWN_CONCEPT_AUC_HIT = 0.9` to `concept_auc`, in `zeitgeist/features/summary.py`). Read the two together — `concept` alone is "which
 concept is this latent least bad at", not "this latent detects this concept". Consumers
 inherit the same caveat: the feature atlas (`docs/feature_atlas_gui.md`) shows every named latent
-its concept's fixed examples and labels it by that name. Introducing a floor (leaving `concept`
-empty below it) is an open design decision, not a bug fix — it would change which latents carry
-a name at all.
+its concept's fixed examples and labels it by that name. There is no floor: leaving `concept`
+empty below one would change which latents carry a name at all.
 
 Requires `/firing_index` (raises otherwise); re-running is a no-op unless the corpus, patch size or
 seed changed, or `--force`.
@@ -1086,17 +1007,15 @@ is absent, so old files stay loadable. Refresh a single checkpoint's copy on its
 just enough series to reach the metrics token target, not a full corpus pass, and never touching
 `/firing_index` — with `zeitgeist build-index --core-metrics-only`.
 
-**This file no longer holds the dead-feature rate.** Frequency class used to be decided here, from
-whichever latents happened to show up in the same 65,536-token random pool this evaluation drew
-(`--eval-tokens`, now deleted) — an accidental threshold un-auditable from the JSON alone. It is now
+**This file does not hold the dead-feature rate.** Frequency class is
 `/properties/firing_count` + `COMMON_MIN_FIRING_RATE` (§1), and "how many features are dead, rare,
-common or dense" is answered by `load_feature_properties(<SAE>)`, not this file. `CoreMetricsConsumer` instead rides the
+common or dense" is answered by `load_feature_properties(<SAE>)`, not this file. `CoreMetricsConsumer` rides the
 same corpus scan that produces the firing counts (`DEFAULT_METRICS_TOKENS = 1,048,576` tokens,
 every `stride`-th scan batch, so these metrics are measured over the same window as the firing
-counts and cost no extra corpus reads). The one-shot `evaluate_sae()` wrapper over an explicit
-token pool is gone: the streaming `CoreEvalAccumulator` it was split from (feed it NaN-free token
-batches with `update`, then `finalize`) is the single implementation, and `CoreMetricsConsumer`
-is just that accumulator fed from the corpus scan.
+counts and cost no extra corpus reads). There is no one-shot wrapper over an explicit
+token pool: the streaming `CoreEvalAccumulator` (feed it NaN-free token batches with `update`,
+then `finalize`) is the single implementation, and `CoreMetricsConsumer` is just that accumulator
+fed from the corpus scan.
 
 `mean_l0`/`median_l0` is the number of latents active per token ("per patch"). For
 `topk`/`batchtopk`/`matryoshka_batchtopk` checkpoints there is a nominal sparsity target `k`
@@ -1109,9 +1028,8 @@ value-based per-feature threshold — an EMA (`topk_threshold_lr`, slow by defau
 minimum positive activation among the batch-selected latents. Applying that fixed threshold to a
 new token pool is only an approximation of the training-time top-k behavior, and the
 minimum-of-selected statistic used to seed it is a biased-low estimator of the true cutoff — so
-the achieved L0 at inference/eval time tends to run **above** nominal `k` (observed on
-`checkpoints/batchtopk_encoder_block_2_6x_k8/final/inference`: `k=8` but `mean_l0≈10.8`,
-`median_l0=11`). This is structural to the BatchTopK→JumpReLU export, not a train/eval data
+the achieved L0 at inference/eval time tends to run **above** nominal `k` (e.g. a
+`k=8` checkpoint with `mean_l0≈10.8`, `median_l0=11`). This is structural to the BatchTopK→JumpReLU export, not a train/eval data
 mismatch.
 
 ---
@@ -1149,8 +1067,7 @@ it gets its own group and nothing is written to `/properties`.
 `default`, `all`, or an explicit comma/space list. The default is `default`:
 `constants.DEFAULT_DATASETS`, 15 univariate, covariate-free configs deliberately spanning
 dataset scale (6 small / 6 medium / 3 large, ~7 K to ~52 M observations), ≈32.5 K forecast
-instances ≈ 4 min on one GPU. `all` is the full 55-config sweep — a 1.6 GB download and ~250 K
-instances. Neither is the 97-config leaderboard, and the aggregate's `warnings_json` says so, so
+instances. `all` is the full 55-config sweep — a 1.6 GB download and ~250 K instances. Neither is the 97-config leaderboard, and the aggregate's `warnings_json` says so, so
 a `default` run is never mistakable for a published GIFT-Eval score.
 
 **Reuse.** `features analyze --with-gift-eval` stamps `--gift-eval-datasets` / `--gift-eval-terms`
@@ -1190,7 +1107,7 @@ Load it back with `load_gift_eval_results(<SAE>) -> (per_config_df, aggregate_di
 | `sae_core_metrics.json` | JSON | SAE recon / sparsity metrics (`fvu` / `mean_mse` / `mean_cosine`, `mean_l0` / `median_l0`, top-k FVU curve, L0 histogram, optional `prefix_fvu_curve` for Matryoshka/T-SAE) — no frequency class; that's `/properties` (§1) |
 | `report/report.html` | HTML (inline SVG) | one-file human report consolidating everything above (plots, config, compute cost) — see the Report section for its section order |
 | `report/supporting/*.pdf` | PDF | lossless vector copy of every figure in the report — not recoverable from an artifact above |
-| `report/paper/*.pdf` | PDF | paper-ready variants of selected report figures (column width, paper fonts, no title), not embedded in `report.html`; today only `positional_heatmap.pdf` (`render_paper_positional_heatmap`) |
+| `report/paper/*.pdf` | PDF | paper-ready variants of selected report figures (column width, paper fonts, no title), not embedded in `report.html`; only `positional_heatmap.pdf` (`render_paper_positional_heatmap`) |
 | `<corpus dir>/.report_cache/embedding_raw_activations_<key>.{html,pdf}` (not under `<SAE>`) | HTML + PDF | the report's cached raw-activation embedding figure, shared by every report on that corpus; falls back to a hidden `.embedding_raw_activations_<key>.html` in `report/supporting/` when the corpus directory is not writable. Safe to delete: it is recomputed on the next render |
 | `exploration/feature_captions/feature_<id>/caption.json` | JSON | full nested caption record per feature (every cluster's share / medoid / phrase, `title`, merged `groups`, usage, the reuse key: `"clustering"` marker + `shapes_sha256`) |
 | `exploration/feature_captions/feature_<id>/prompts.txt` | text | every LLM exchange behind that record |
@@ -1200,8 +1117,7 @@ Load it back with `load_gift_eval_results(<SAE>) -> (per_config_df, aggregate_di
 | `export/sae_activations.h5` | HDF5 | sparse per-token SAE activations for externally-supplied series (`--data-dir` of `zeitgeist features export`): `sae_activations` `(n_series, n_tokens, len(feature_ids))`, `feature_ids`, `labels`, `source_file` per row. The encoded latents are held sparse and densified chunk by chunk as they are written, never as one dense array |
 
 **Computed on the fly, never persisted:** per-member `PatchClusterResult` data — individual patches,
-per-patch distance-to-medoid, dendrogram internals, alternative (mean/DBA) prototypes (§6, the
-per-*cluster* summary now *is* persisted, see `/patch_clusters` above); the single-method
+per-patch distance-to-medoid, dendrogram internals, alternative (mean/DBA) prototypes (§6; the
+per-*cluster* summary is persisted, see `/patch_clusters` above); the single-method
 `LocalityResult` (§4a); input-max's full optimized series/history beyond the persisted argmax patch
-(§9); the activation-mask-derived per-feature counts (§3). Positional scalars (§8) used to be in
-this list; they are now persisted in `/properties`.
+(§9); the activation-mask-derived per-feature counts (§3). Positional scalars (§8) are persisted in `/properties`.

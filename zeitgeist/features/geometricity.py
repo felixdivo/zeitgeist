@@ -213,8 +213,7 @@ def analyze_feature_geometricity(
 
     The `cluster_patches` call below is the *whole* of the pipeline's clustering decision,
     metric included. That is deliberate, and it is what `zeitgeist.clustering.sweep.SHIPPING_CONFIG`
-    claims to describe -- so `tests/test_clustering_sweep.py` runs both over the same patches and
-    demands the identical partition. It cuts via `distance_threshold_factor` in a single call: a
+    claims to describe, so the two must produce the identical partition. It cuts via `distance_threshold_factor` in a single call: a
     separate `num_clusters` run to find the threshold scale first would pay the `O(n^2)` distance
     computation twice.
 
@@ -752,8 +751,8 @@ def run_geometricity(
         n_workers = min(workers, len(pending))
         if workers > default_workers():
             logger.warning(
-                "--workers=%d is more than %.0f%% of this machine's %d cores; these boxes are shared, "
-                "so this may starve other users.",
+                "--workers=%d is more than %.0f%% of this machine's %d cores, "
+                "so this may starve other processes.",
                 workers,
                 100 * MAX_CORE_FRACTION,
                 os.cpu_count() or 1,

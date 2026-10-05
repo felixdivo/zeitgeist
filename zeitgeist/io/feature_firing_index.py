@@ -75,7 +75,7 @@ logger = logging.getLogger(__name__)
 #: order, which is an unbiased draw from the feature's firing distribution. That
 #: distribution is dominated by barely-above-threshold firings, so a stage that asks how
 #: robust a firing is ends up measuring the gate's margin as much as the property it
-#: meant to probe (see docs/locality_measures.md).
+#: meant to probe (see :mod:`zeitgeist.locality.measure`).
 #:
 #: ``"strongest"`` takes the feature's top ``n`` firings by peak activation. It costs nothing
 #: extra: the index already holds several times more hits than such a stage consumes, and

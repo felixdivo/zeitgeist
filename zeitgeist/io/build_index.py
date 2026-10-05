@@ -59,8 +59,7 @@ recorded provenance, so it never has to be passed in.
 reach its token target -- for an already-indexed checkpoint whose reconstruction numbers are stale.
 
 A checkpoint's ``/properties`` firing counts are always exact (``firing_count_source ==
-"full_scan"``); see ``docs/feature_properties.md`` §1 "Provenance" for the retired migration path
-that produced the older, mask-sampled counts still recorded on some pre-existing files.
+"full_scan"``); see ``docs/feature_properties.md`` §1 "Provenance".
 """
 
 from __future__ import annotations

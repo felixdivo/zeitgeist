@@ -74,22 +74,19 @@ FIRING_SERIES_ATTR = "firing_denominator_series"
 #: stored 10% bitmap, so Poisson-noisy at the rarest rates). Reports say which they are showing.
 FIRING_SOURCE_ATTR = "firing_count_source"
 
-# Columns /properties used to store and now derives on read. Upserts are per-column, so without
-# naming them here a file written before the change would keep serving a stale, differently-defined
+# Columns /properties derives on read rather than storing. Upserts are per-column, so without
+# naming them here a file that still holds them would keep serving a stale, differently-defined
 # rate to anything reading the group directly rather than through load_feature_properties.
-# legacy: retire after every checkpoint's build-index has re-run since the rate became derived.
 RETIRED_PROPERTY_COLUMNS = ("firing_rate", "is_live", "frequency_class")
 
-#: Legacy ``geometricity_status`` value written by measure-geometricity for every latent that
-#: wasn't live, back when "live" meant "common or dense" and everything else -- including today's
-#: ``rare`` -- was lumped into "dead". Files written under that scheme need this relabelled on
-#: read: see :func:`load_feature_properties`.
-# legacy: retire after every checkpoint's measure-geometricity has re-run under the rare/dead split.
+#: ``geometricity_status`` value that an older measure-geometricity wrote for every latent that
+#: wasn't live ("common or dense"), lumping ``rare`` in with "dead". Files written that way need
+#: this relabelled on read: see :func:`load_feature_properties`.
 _LEGACY_DEAD_STATUS = "dead"
 TIMINGS_GROUP = "timings"
 PATCH_CLUSTERS_GROUP = "patch_clusters"
 #: What ``/patch_clusters`` holds today: the 1-D row columns and the 2-D ``(n_rows, patch_size)``
-#: shapes. A group written under an older schema can carry more (``jaggedness``, since removed),
+#: shapes. A group written under an older schema can carry more (``jaggedness``),
 #: which a reader that passes the table on -- the export -- filters out against these.
 PATCH_CLUSTER_COLUMNS = (
     "feature_ids",
@@ -121,10 +118,7 @@ RDCC_NSLOTS = 8191
 #: `/firing_index`'s presence alone doesn't mean `build-index` finished -- the file is created
 #: and filled incrementally over what can be hours, so a killed run leaves a real but partial
 #: file. This attr is one of `_FIRING_PARAM_ATTRS` (build_index.py), stamped only once the corpus
-#: pass that writes it completes; its presence is what "index done" actually means. Was
-#: ``"eval_tokens"`` until the eval-pool liveness scan it came from was replaced by firing-count
-#: frequency classification (``zeitgeist.frequency``) -- ``target_examples`` is written by both
-#: the old and the current corpus-scan code, so it reads a file from either build the same way.
+#: pass that writes it completes; its presence is what "index done" actually means.
 INDEX_PROVENANCE_MARKER = "target_examples"
 #: Likewise for `/patch_clusters`: these are the shipping clustering parameters, so a report
 #: rendered under a since-changed configuration reads as "stale" rather than "done".
@@ -284,8 +278,7 @@ def read_corpus_probing_metadata(hdf5_path: str | Path) -> tuple[str, str]:
         with h5py.File(path, "r") as corpus:
             if "probing_data" in corpus.attrs:
                 return str(corpus.attrs["probing_data"]), str(corpus.attrs.get("probing_sources", "[]"))
-    # legacy: retire after every corpus is re-dumped with the probing_data attrs (and moved or
-    # deleted corpora are no longer referenced by any analysis file being rebuilt).
+    # A corpus without the probing_data attrs carries the label only in its filename.
     try:
         label = probing_data_of_corpus(path)
     except ValueError:
@@ -571,8 +564,7 @@ def upsert_properties_columns(
 
     ``attrs`` sets group-level scalars alongside them -- the firing denominators, which belong to
     the table as a whole rather than to any latent. ``drop`` removes columns outright; the firing
-    writers use it to clear :data:`RETIRED_PROPERTY_COLUMNS` off files built before those columns
-    became derived (legacy: retires with that constant).
+    writers use it to clear :data:`RETIRED_PROPERTY_COLUMNS` off files that still hold them.
     """
     if not columns:
         raise ValueError("upsert_properties_columns called with no columns")
@@ -588,7 +580,7 @@ def upsert_properties_columns(
             raise ValueError(f"/properties has d_sae={int(existing)}, refusing to write length {d_sae}")
         props.attrs["d_sae"] = d_sae
         props.attrs.update(dict(attrs) if attrs else {})
-        for name in drop:  # legacy: see RETIRED_PROPERTY_COLUMNS
+        for name in drop:  # see RETIRED_PROPERTY_COLUMNS
             if name in props:
                 del props[name]
         for name, value in columns.items():
@@ -641,7 +633,7 @@ def load_feature_properties(sae_path_or_file: str | Path) -> pd.DataFrame:
         counts = frame["firing_count"].to_numpy(dtype=np.int64)
         frame["firing_rate"] = firing_rate(counts, denominator_tokens)
         frame["frequency_class"] = frequency_class(counts, denominator_tokens, denominator_series)
-        if "geometricity_status" in frame:  # legacy: see _LEGACY_DEAD_STATUS
+        if "geometricity_status" in frame:  # see _LEGACY_DEAD_STATUS
             legacy_dead = (frame["geometricity_status"] == _LEGACY_DEAD_STATUS) & (counts > 0)
             frame.loc[legacy_dead, "geometricity_status"] = "rare"
     return frame

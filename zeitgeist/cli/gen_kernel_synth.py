@@ -34,7 +34,7 @@ logger = logging.getLogger("kernel_synth")
     show_default=True,
     help=(
         "Worker processes generating series. The default is a fraction of the machine's "
-        "cores on purpose — these boxes are shared."
+        "cores on purpose, so the machine stays usable."
     ),
 )
 @click.option("--num-series", type=click.IntRange(min=1), default=1_000_000, show_default=True)

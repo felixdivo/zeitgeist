@@ -60,12 +60,11 @@ class ActivationMaskIndex:
         """Tokens the mask actually measured -- the denominator of any rate derived from it.
 
         Non-finite patches are stored as all-zero bits, indistinguishable from "this feature was
-        silent", so counting them in the denominator biases every rate downwards. Builds from this
-        change on record the true count; older ones fall back to the full grid, which is exact only
-        on a corpus with no missing values.
+        silent", so counting them in the denominator biases every rate downwards. Builds record the true count; an index without it falls back to the full grid, which is exact
+        only on a corpus with no missing values.
         """
         stored = self._group.attrs.get("finite_token_count")
-        # legacy: retire after every checkpoint's build-index has re-run since finite_token_count.
+        # An index built without finite_token_count falls back to the full grid.
         return int(stored) if stored is not None else self.n_series * self.n_patches
 
     def close(self) -> None:

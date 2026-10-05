@@ -36,9 +36,9 @@ Gotchas:
   of each patch, broadcast over it) followed by ``arcsinh``. Like TimesFM-3 and FlowState, and
   unlike the Chronos family, restoring a perturbed series' global moments therefore does not
   leave a preserved patch's statistics untouched (see :mod:`zeitgeist.locality.perturbation`).
-- float32: bf16 is emulated on the V100s, and in **fp16 the forecast comes back non-finite**
-  (measured -- somewhere in 48 layers of unscaled attention logits something overflows), so the
-  2x is not on offer. Activations grow with depth -- ~90 at ``block_1``, ~790 at ``block_23``,
+- float32: bf16 is emulated on GPUs below compute capability 8.0 (e.g. V100s), and in **fp16
+  the forecast comes back non-finite** (measured -- somewhere in 48 layers of unscaled
+  attention logits something overflows), so the 2x is not on offer. Activations grow with depth -- ~90 at ``block_1``, ~790 at ``block_23``,
   ~2e3 at ``block_47`` -- so float16 *storage* of a capture keeps ample headroom against 65504.
 - Residual adds are *unit-scaled* (``residual_add``: ``(skip + tau * f(x)) / sqrt(1 + tau^2)`` per
   sublayer), so the stream's magnitude is rescaled by a constant at every layer: the input key

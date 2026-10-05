@@ -3,11 +3,11 @@
 Gotchas:
 
 - ``CUDA_HOME`` must be set *before* ``import tirex2``: xlstm resolves ``torch.utils
-  .cpp_extension`` paths at import time and there is no CUDA toolkit on this box. :meth:`load`
+  .cpp_extension`` paths at import time and a CUDA toolkit may not be installed. :meth:`load`
   does that itself.
-- The FlashRNN CUDA kernels need sm80; the V100s here are sm70. Loading with ``device="cpu"``
-  selects the pure-PyTorch kernels, and the module is moved to the GPU afterwards -- the
-  kernel choice is baked in at construction, so the order matters.
+- The FlashRNN CUDA kernels need sm80 (Ampere); older GPUs such as V100s (sm70) cannot run
+  them. Loading with ``device="cpu"`` selects the pure-PyTorch kernels, and the module is moved
+  to the GPU afterwards -- the kernel choice is baked in at construction, so the order matters.
 - The token grid is **fixed at 74 tokens**: ``TiRex2._predict`` left-pads every batch to
   ``context_len`` (2048) and right-pads ``future_len`` (320) with NaN, so a 1024-sample series
   arrives with 32 all-NaN padding tokens on the left and 10 future patches on the right. The
@@ -23,7 +23,7 @@ Gotchas:
   own kernel selection (``tirex2.model.component.mlstm_block._mlstm_backend_config``) only
   autocasts to bf16 on ``device="cuda"`` with sm80+ (Ampere) GPUs, using the fused FlashRNN/
   Triton kernel; fp16 is never selected anywhere in their code, and their own FAQ says Volta
-  (sm70, i.e. the V100s here) "cannot run ``device='cuda'``; use ``device='cpu'`` instead" --
+  (sm70, e.g. V100s) "cannot run ``device='cuda'``; use ``device='cpu'`` instead" --
   which forces fp32 throughout, never bf16. This repo's :meth:`load` deviates from that guidance
   (it loads with ``device="cpu"`` to pick the pure-PyTorch kernel, then moves the module to the
   real GPU afterward), so upstream has never validated any dtype on the exact combination this
@@ -36,9 +36,8 @@ Gotchas:
   still being unvalidated by NX-AI on this hardware. fp16 is markedly worse (~24% relative
   drift) and NX-AI never exposes it as an option for this model family, so it should not be
   used. Given bf16 here is empirically promising but neither upstream-sanctioned nor validated
-  beyond this small smoke test, and this repo already has a baseline SAE fleet trained on fp32
-  TiRex-2 activations (``checkpoints/tirex2-baseline-ks1m-gift5k/``), :attr:`default_dtype`
-  stays float32 rather than being flipped on this evidence alone.
+  beyond this small smoke test, and the baseline SAEs are trained on fp32 TiRex-2 activations,
+  :attr:`default_dtype` stays float32 rather than being flipped on this evidence alone.
 """
 
 import os
@@ -73,7 +72,7 @@ class TiRex2Adapter(ModelAdapter):
 
     @classmethod
     def _from_pretrained(cls, model_id: str, *, device, dtype) -> "TiRex2Adapter":
-        # xlstm reads cpp_extension paths at import time; there is no CUDA toolkit here.
+        # xlstm reads cpp_extension paths at import time; no CUDA toolkit is needed.
         os.environ.setdefault("CUDA_HOME", "/usr")
         from tirex2 import load_model
 

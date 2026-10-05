@@ -55,7 +55,7 @@ class LatentSummary:
 
     @property
     def n_frequent(self) -> int:
-        """Common + dense -- what earlier code called ``n_live`` (:mod:`zeitgeist.frequency`)."""
+        """Common + dense -- the "live" latents (:mod:`zeitgeist.frequency`)."""
         return self.n_common + self.n_dense
 
     @property
@@ -63,11 +63,10 @@ class LatentSummary:
         """Latents the geometricity stage actually classified: mono + duo + poly + too_few_patches.
 
         Not ``n_frequent``: geometricity only classifies latents present in ``/firing_index``, a
-        population that ``n_frequent`` now outstrips on any checkpoint not yet re-scanned under
+        population that ``n_frequent`` can outstrip on a checkpoint not yet re-scanned under
         firing-count-based frequency classes (see :mod:`zeitgeist.frequency`). A fraction taken
         over this count means "share of latents geometricity actually looked at" in both regimes,
-        and after a full re-scan the two populations coincide, so the fraction reduces to what it
-        used to mean.
+        and after a full re-scan the two populations coincide.
         """
         return self.mono + self.duo + self.poly + self.too_few_patches
 
@@ -233,13 +232,12 @@ def binomial_bars(sae_path: Path, n_features: int) -> np.ndarray | None:
     tests each latent at its *own* number of indexed firing examples, so a latent the index holds
     fewer examples for must clear a *higher* fraction to reach the same exact critical count --
     which is precisely why the decision is taken in counts. ``/locality/example_counts`` is the
-    only source for those per-latent counts: an earlier version of this function fell back to a
-    single recorded sample size, applied uniformly, for files that predated that dataset. That
-    fallback retested every latent at a count it was not actually measured with -- at a small
-    enough uniform count the critical fraction exceeds 1 for *every* latent, which reads as "no
-    latent could ever have passed" even though the real per-latent counts used to classify most of
-    them were larger. Backward compatibility is not a goal, so a file without the per-latent
-    counts now gets no bars at all rather than a fabricated uniform one.
+    only source for those per-latent counts: applying a single recorded sample size uniformly
+    would retest every latent at a count it was not actually measured with -- at a small enough
+    uniform count the critical fraction exceeds 1 for *every* latent, which reads as "no latent
+    could ever have passed" even though the real per-latent counts used to classify most of them
+    were larger. A file without the per-latent counts therefore gets no bars at all rather than a
+    fabricated uniform one.
 
     Returns ``None`` when nothing on file pins the test down (missing ``/locality``, or
     ``/locality/example_counts`` absent or not aligned to ``n_features``), and otherwise an array

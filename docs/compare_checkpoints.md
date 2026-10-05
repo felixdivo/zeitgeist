@@ -30,11 +30,10 @@ place, `zeitgeist.paths.layer_of_block_key`/`block_key_of_layer`. Only checkpoin
 (`tsae_layer6_4x_k4`) keep the 0-based block index, so `tsae_layer6_...` is layer 7; an SAE on the
 model input spells its block `input` (`tsae_layerinput_4x_k4`, as `compare concept-probes`'s
 `--sae` template expects). A
-`concept_probing.csv` cached before this convention (no `schema_version` column, 0-based `layer`)
-is converted in place on its next read. `contrastive-coef`/`temperature` are the T-SAE's
-contrastive-loss knobs (`TSAETrainingSAEConfig`); they are NaN ("not applicable") for every other
-architecture, and exist as axes so the `_ccX_tY` ablation runs no longer collide with the baseline
-T-SAE on their layer.
+`concept_probing.csv` without a `schema_version` column (0-based `layer`) is converted in place on
+its next read. `contrastive-coef`/`temperature` are the T-SAE's contrastive-loss knobs
+(`TSAETrainingSAEConfig`); they are NaN ("not applicable") for every other architecture, and exist
+as axes so the `_ccX_tY` ablation runs do not collide with the baseline T-SAE on their layer.
 
 Each axis reads one field from the checkpoint's **training** `cfg.json` — the file written next
 to the weights that produced `feature_analysis.h5`, not the smaller cfg sae-lens writes for the
@@ -43,10 +42,9 @@ threshold approximation inference runs with). Concretely: `sae_path.parent / "cf
 discovered `.../<run>/final/inference` directory.
 
 `data-mix` reads `cfg["metadata"]["training_data"]` and `steps` reads
-`cfg["metadata"]["total_training_steps"]`. Every checkpoint trained since 2026-09-17 stamps that
-metadata unconditionally (`zeitgeist.saes.training.config.common_sae_kwargs`); an older checkpoint
-raises `KeyError` on extraction instead, which lands a silent NaN in the frame rather than an
-error. A NaN axis value is genuinely "not applicable", not a missing measurement, and is excluded
+`cfg["metadata"]["total_training_steps"]`. Every checkpoint stamps that metadata unconditionally
+(`zeitgeist.saes.training.config.common_sae_kwargs`); a checkpoint without it raises `KeyError` on
+extraction, which lands a silent NaN in the frame rather than an error. A NaN axis value is genuinely "not applicable", not a missing measurement, and is excluded
 from series labels rather than rendered as `nan`.
 
 `--axis all` loops over every axis, writing each into its own `by-<axis>/` directory with a
@@ -62,7 +60,7 @@ form the no-`--axis` listing prints — pass `--filter layer=3`, not `--filter l
 
 Filtering narrows the checkpoint set before both the axis-values listing and the plots, and any
 `--filter` switches the output root from `comparisons/` to `comparisons-subset/` so a narrowed
-run never overwrites the unfiltered fleet-wide comparison sitting at the same path.
+run never overwrites the unfiltered comparison sitting at the same path.
 
 ## Metrics
 
@@ -75,33 +73,31 @@ Ten PDFs, one per `Metric` in `zeitgeist.compare.checkpoints.METRICS`:
 | `fraction_mono` / `fraction_duo` / `fraction_mono_duo` | share of geometricity classes | latents **geometricity-classified**, not `n_frequent` |
 | `locality_hop0` | share hop-0 (tightest) local | latents **locality-classified**, not `n_frequent` |
 
-There is no more `count_live` — the absolute per-class *counts* (`n_dead` / `n_rare` / `n_common` /
-`n_dense`) live only as columns in `metrics.csv`, not as separate plotted metrics. The geometricity
-and locality fractions are deliberately *not* shares of `n_frequent` (the common+dense count) —
-their own stage's classified population is the correct denominator, and the two only coincide once
-a checkpoint has been re-scanned under firing-count-based frequency classes. A metric whose stage
+The absolute per-class *counts* (`n_dead` / `n_rare` / `n_common` / `n_dense`) live only as
+columns in `metrics.csv`, not as separate plotted metrics. The geometricity and locality
+fractions are deliberately *not* shares of `n_frequent` (the common+dense count) — their own
+stage's classified population is the correct denominator. A metric whose stage
 never ran for a checkpoint returns NaN and that checkpoint's point is simply absent from that one
 figure — never dropped from the other metrics or from `metrics.csv`.
 
 ## Checkpoint discovery
 
 `discover_checkpoints(root)` searches `root` at **any depth** for
-`final/inference/feature_analysis.h5` — a one-level glob would miss a base model's fleet living at
+`final/inference/feature_analysis.h5` — a one-level glob would miss a base model's runs living at
 `<root>/<model>/<run>/final/inference`, and the omission would be invisible in the output (the
 comparison would just come out smaller). Any path component starting with `_` or `.` disqualifies a
 match at **any** level below `root` — `_` marks the pipeline's scratch/staging trees, including
-finished studies archived under `checkpoints/_mixed_HPs/` (e.g. the training-data-mix study's
-arms, `docs/training_data.md`), `.` the machinery's own (`.fp16-tmp`, `.claude/worktrees`,
-…). Only the `final` export matches; a mid-training snapshot is included by passing it explicitly
+finished studies archived under an underscore-prefixed directory (e.g. the arms of a
+training-data-mix study, see `docs/training_data.md`), `.` the machinery's own (`.fp16-tmp`, …). Only the `final` export matches; a mid-training snapshot is included by passing it explicitly
 via `--sae-path` (repeatable), which **replaces** discovery entirely rather than extending it, so
 that call must list every directory wanted.
 
 Checkpoint names are root-relative and only as qualified as the tree requires — run names can
-repeat across base models or across an archived study's arms, so a flat fleet gets bare names
+repeat across base models or across an archived study's arms, so a flat tree gets bare names
 (`tsae_layer6_4x_k4`) while a nested one gets qualified names
-(`chronos_bolt-baseline-ks1m-gift5k/tsae_layer6_4x_k4`, as under the default `checkpoints` root). Point `--checkpoints-root` directly at an
-underscore-prefixed tree (e.g.
-`checkpoints/_mixed_HPs/study-training-data-mixes/<arm>`) to compare within it — the `_`/`.`
+(`<model>-baseline-<data>/tsae_layer6_4x_k4`, as under the default `checkpoints` root). Point
+`--checkpoints-root` directly at an underscore-prefixed tree (e.g.
+`checkpoints/_<archive>/<study>/<arm>`) to compare within it — the `_`/`.`
 exclusion only applies to path components *below* `--checkpoints-root`, not to the root itself.
 
 ## Series assignment
@@ -135,8 +131,8 @@ A study varies one knob; a checkpoint belongs to it when every *other* knob of
 | `model` | base model | **Chronos-2**, Chronos-2 Synth | 3, 7, 11 |
 | `contrastive` | loss weight λ_temp × temperature τ (full grid) | λ_temp ∈ {**0.05**, 0.2, 0.5, 1}, τ ∈ {**0.05**, 1} | 7 |
 
-(Bold = baseline; values as on disk for Chronos-2 on 2026-09-25. The baseline recipe itself exists
-on all 12 layers, so every by-layer figure carries the full-depth baseline beside the variants.)
+(Bold = baseline. The baseline recipe exists on all 12 layers, so every by-layer figure carries the
+full-depth baseline beside the variants.)
 The `model` study is restricted to Chronos-2 Synth (`Study.values`): every other base model is a
 different network with a different depth, compared by the radar below instead. Figures label
 every model by its adapter's `display_name`.
@@ -185,7 +181,7 @@ Every model gets the same kind of SAE:
   dropped with a warning.
 - **Spoke order** follows the paper's model table: encoder transformers, then decoder
   transformers, recurrent, SSM, MLP-mixer (the order of `ADAPTER_CLASSES`; spoke labels are the adapters' `display_name`).
-- **Left off for now** (`EXCLUDED_SLUGS`): FlowState. It is pointwise (patch 1), so every latent
+- **Left off** (`EXCLUDED_SLUGS`): FlowState. It is pointwise (patch 1), so every latent
   is `too_few_patches` and its geometricity panels would be empty.
 
 Metric definitions are those of the table above (FVU is used by `compare studies` only):
@@ -217,7 +213,7 @@ the held-out 20%. The SAE side runs once per `--architectures` entry (default `t
 
 - `concept_probing.csv` — one row per (layer, architecture, concept, method), and also the cache:
   a re-run computes only the (layer, architecture) pairs it lacks, `--force` recomputes the
-  requested ones. Rows carry `schema_version` 2; an older cache with 0-based `layer` values is
+  requested ones. Rows carry `schema_version` 2; a cache without it (0-based `layer` values) is
   converted in place on its next read.
 - `concept_probing_table.tex` — the paper table (per-layer and overall geometric means).
 - `concept_metrics_layer<L>.pdf` — Precision/Recall/F1 per concept for one layer, every

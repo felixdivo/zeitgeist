@@ -409,7 +409,7 @@ class ModelAdapter(ABC):
 # tail (Chronos-2, TimesFM-3, FlowState, Toto-2 and t0 grow it with the horizon, the other grids
 # are fixed), which is :meth:`ModelAdapter.n_special_for`.
 
-# Chronos-2's count, and the fallback for an activation corpus dumped before the dump recorded
-# an ``n_special`` attribute (every such file is Chronos-2 with num_output_patches == 1).
-# legacy: retire with zeitgeist.data.hdf5.read_store_n_special, once those corpora are re-dumped.
+# Chronos-2's count, and the fallback for an activation corpus that carries no ``n_special``
+# attribute (every such file is Chronos-2 with num_output_patches == 1); see
+# zeitgeist.data.hdf5.read_store_n_special.
 CHRONOS2_NUM_SPECIAL_TOKENS = 2

@@ -90,17 +90,17 @@ uv run zeitgeist prepare-activations --model-id NX-AI/TiRex-2 \
     --block block_1 --block block_6
 
 # Train the baseline T-SAE + index on that corpus; its weight (epochs) is derived from its token
-# count so the 100k-step default is reached (~9.21 here: patch 32 gives ~44M tokens, Chronos-2 ~89M)
+# count so the 100k-step default is reached
 uv run zeitgeist train-and-build-index tsae --model-id NX-AI/TiRex-2 --block block_6 \
-    --checkpoint-dir checkpoints/tirex2-baseline/tsae_block6_4x_k4
+    --checkpoint-dir checkpoints/<run>/tsae_block6_4x_k4
 
 # --hdf5-path defaults to the baseline-mix corpus of the SAE's own model and block
-uv run zeitgeist features analyze --sae-path checkpoints/tirex2-baseline/tsae_block6_4x_k4/final/inference
+uv run zeitgeist features analyze --sae-path checkpoints/<run>/tsae_block6_4x_k4/final/inference
 ```
 
 Per-model quirks (kernel choice, which forward a capture runs, why a dtype is what it is) are
-documented as comments in each adapter module; design decisions, per-model gotchas and the first
-cross-model results are in [docs/multi_model.md](docs/multi_model.md). `measure-geometricity`
+documented as comments in each adapter module; design decisions and per-model gotchas are in
+[docs/multi_model.md](docs/multi_model.md). `measure-geometricity`
 takes its `--patch-size` from the checkpoint's model unless told otherwise. What is
 model-specific rather than generic:
 
@@ -119,11 +119,9 @@ model-specific rather than generic:
   over the whole flattened token grid before the mixer blocks, which restoring a perturbed
   patch's moments does not undo;
 - **FlowState is pointwise**, so one series is 1024 tokens rather than 64: run the locality
-  stage with `--model-batch-size 128` (a few GB; 1024 ran out of 32 GB, 32 was markedly
-  slower, the current default of 512 is untested there), and `measure-geometricity`'s patch
+  stage with `--model-batch-size 128` (a few GB; 1024 runs out of 32 GB), and `measure-geometricity`'s patch
   clustering degenerates (a "patch" is a single sample), so its verdicts mean nothing for that
-  model. Its baseline-mix corpus is a 100,000-series subset (`DUMP_SPECS` in
-  `scripts/pipeline_scheduler.py`) rather than the whole mix;
+  model. Its baseline-mix corpus is a 100,000-series subset rather than the whole mix;
 - **TTM-R3 caps `prediction_length` at 96 steps** (`ibm-granite/granite-timeseries-ttm-r3` ships
   as one checkpoint per context/horizon branch, not one config knob).
 
@@ -175,40 +173,25 @@ dataset".
 ### Precision
 
 - **Activations are stored as `float16`, uncompressed.** Chronos-2 activations peak around 93
-  against float16's 65504 ceiling — ~700x of headroom, measured across all 12 encoder blocks —
-  and float16 round-trips this data 8x more accurately than bfloat16, which spends mantissa
-  bits on exponent range that is never used. The dump aborts rather than write an overflow;
-  pass `--activation-dtype float32` if that guard ever trips. HDF5 has no bfloat16 type, so
-  bfloat16 storage is not an option here regardless.
-- **Resuming a corpus dumped before this switch keeps its old on-disk dtype.** `prepare-activations`
-  appends into whatever dtype an existing activation dataset already has, ignoring
-  `--activation-dtype` for it — a float32 corpus resumes as float32 (each new batch is still
-  downcast to check for overflow, then upcast straight back on write, buying nothing). Pass a
-  matching `--activation-dtype float32` to skip that round trip, or dump to a fresh file to
-  actually get float16 on disk.
+  against float16's 65504 ceiling (~700x of headroom across all 12 encoder blocks), and float16
+  round-trips this data 8x more accurately than bfloat16, which spends mantissa bits on exponent
+  range that is never used. The dump aborts rather than write an overflow; pass
+  `--activation-dtype float32` if that guard ever trips. HDF5 has no bfloat16 type, so bfloat16
+  storage is not an option here regardless.
+- **Resuming a corpus keeps its existing on-disk dtype.** `prepare-activations` appends into
+  whatever dtype an existing activation dataset already has, ignoring `--activation-dtype` for it:
+  a float32 corpus resumes as float32 (each new batch is still downcast to check for overflow,
+  then upcast straight back on write). Pass a matching `--activation-dtype float32` to skip that
+  round trip, or dump to a fresh file to get float16 on disk.
 - **Never compress the activation datasets.** Zstd(clevel=5) shrinks float activations by only
   1.08x, and reads are the hot path for every downstream stage. There is deliberately no flag
   for this.
-- Measured end to end on one V100, feeding a 6x/k=8 BatchTopK SAE from a dumped corpus, cache
-  dropped before each cold run, on matched corpora holding identical data:
-
-  | corpus format | cold read | SAE training |
-  |---|---|---|
-  | float32 + Zstd5 | 47 k tok/s | 34 k tok/s |
-  | float16, uncompressed | 96 k tok/s | **69 k tok/s** |
-
-  So the format change is worth **~2x** on training throughput, and roughly half the disk. For
-  comparison, streaming the same activations from Chronos-2 measured 29-43 k tok/s across four
-  real 320 M-token runs -- i.e. the *old* dump format bought almost nothing over streaming
-  despite costing ~190 GB per block, and it is this change that makes dumping clearly worth it.
-- **Reads are still the bottleneck, but not by much.** The SAE forward/backward/Adam step alone
-  runs at 214 k tok/s with no IO, so even infinitely fast reads would only buy another ~3x, and
-  further IO work has a low ceiling.
 - **Chronos-2 runs in `float16`** in both the dump and streaming capture (each model has its
-  own default, see docs/multi_model.md's table; `--inference-dtype` overrides it). It is 3.3x faster
-  than float32 on V100s and changes forecast quantiles by ~4e-4, with no overflow observed.
-  Prefer it over `bfloat16`, which is emulated on V100s (sm_70) and lands slower than float32.
-  Chronos-Bolt and chronos2_synth are fp16 too (activation peaks ≈5 and ≈72 respectively).
+  own default, see docs/multi_model.md's table; `--inference-dtype` overrides it). It is much
+  faster than float32 on V100s and changes forecast quantiles only slightly, with no overflow
+  observed. Prefer it over `bfloat16`, which is emulated on V100s (sm_70) and runs slower than
+  float32. Chronos-Bolt and chronos2_synth are fp16 too (activation peaks ≈5 and ≈72
+  respectively).
 - **"No overflow observed" is about captured hidden-state activations, not forecast values.**
   `zeitgeist.gift_eval.forecasting.setup_model` — used by `gift-eval-degradation` and
   `feature-intervention`, the two tools that score or plot actual forecast quantiles — always
@@ -216,43 +199,40 @@ dataset".
   forecast a Chronos-2 quantile head emits lives in the series' own raw scale, which is
   unbounded: GIFT-Eval's `m4_yearly`/`m4_monthly`/`electricity` configs routinely produce
   upper-quantile forecasts in the tens to hundreds of thousands, well past float16's 65504 max,
-  silently overflowing to `+inf` and getting the whole config dropped as a non-finite CRPS
-  (found via `features gift-eval-degradation` returning "PARTIAL: only 34 of 50" with 16 configs
-  excluded — all of them the largest-magnitude datasets in the sweep). Activation *capture*
-  (`prepare-activations`, `measure-locality`'s default) stays float16 by default, since it works
-  from this repo's own bounded training corpus, not raw benchmark data.
-- **Four of the other models are fp32-only, for three different reasons**, checked against each
-  one's official docs/repo and confirmed by running fp16/bf16 locally on small synthetic
-  batches (see each adapter module's docstring for the full numbers): Toto-2 and TimesFM-3
-  fail outright in reduced precision (Toto-2's forecast comes back non-finite in fp16; TimesFM-3
-  and FlowState hit hard dtype-mismatch crashes in fp16 *and* bf16, the latter two from
-  incomplete PyTorch support for complex/FFT ops at reduced precision). TTM-R3 fails the same
-  way, but fp16 fails *silently* — captured activations stay finite while the forecast itself
-  comes back non-finite. TiRex-2 is more nuanced: bf16 tracks fp32 closely (~0.3% drift) while
-  fp16 does not (~24% drift), matching upstream's own choice to only ever autocast to bf16 — but
-  upstream doesn't validate any reduced precision on Volta at all (their guidance is `cpu`-only,
-  i.e. fp32), so this isn't switched by default given the existing fp32 SAE fleet on this model.
-- **t0-beta autocasts to fp16/bf16 by default, picked from the GPU's own compute capability** —
-  the one model here with something to gain and no existing checkpoint fleet to invalidate.
-  Upstream's own `predict()` already supports this (fp32 master weights, `torch.autocast`
-  wrapping the rollout; confirmed here: ~0.05%/~0.24% relative drift for fp16/bf16, fully
-  finite), and this adapter's capture path now reads the same `model._amp_dtype` flag and wraps
-  its own forward the same way. bf16 tensor cores don't exist below compute capability 8.0
-  (Ampere), so `T0Adapter._resolve_amp_dtype` defaults to fp16 on Volta/Turing (this box's V100s
-  included) and bf16 at or above Ampere; `--inference-dtype float32` still gets the old
-  full-fp32 behavior, and `dtype=` can pin either reduced dtype explicitly regardless of GPU.
-  This is the one adapter here where `dtype=None` does not mean "run at `default_dtype`" (fp32
-  weights never change) — it means "auto-pick the best autocast for this GPU."
+  which would overflow to `+inf` and get the whole config dropped as a non-finite CRPS.
+  Activation *capture* (`prepare-activations`, `measure-locality`'s default) stays float16 by
+  default, since it works from this repo's own bounded training corpus, not raw benchmark data.
+- **Four of the other models are fp32-only, for three different reasons** (see each adapter
+  module's docstring for the details): Toto-2 and TimesFM-3 fail outright in reduced precision
+  (Toto-2's forecast comes back non-finite in fp16; TimesFM-3 and FlowState hit hard
+  dtype-mismatch crashes in fp16 *and* bf16, the latter two from incomplete PyTorch support for
+  complex/FFT ops at reduced precision). TTM-R3 fails the same way, but fp16 fails *silently*:
+  captured activations stay finite while the forecast itself comes back non-finite. TiRex-2 is
+  more nuanced: bf16 tracks fp32 closely (~0.3% drift) while fp16 does not (~24% drift),
+  matching upstream's own choice to only ever autocast to bf16, but upstream does not validate
+  any reduced precision on Volta at all (their guidance is `cpu`-only, i.e. fp32), so it
+  defaults to fp32.
+- **t0-beta autocasts to fp16/bf16 by default, picked from the GPU's own compute capability.**
+  Upstream's own `predict()` supports this (fp32 master weights, `torch.autocast` wrapping the
+  rollout; ~0.05%/~0.24% relative drift for fp16/bf16, fully finite), and this adapter's capture
+  path reads the same `model._amp_dtype` flag and wraps its own forward the same way. bf16
+  tensor cores don't exist below compute capability 8.0 (Ampere), so
+  `T0Adapter._resolve_amp_dtype` defaults to fp16 on Volta/Turing and bf16 at or above Ampere;
+  `--inference-dtype float32` gives full fp32, and `dtype=` can pin either reduced dtype
+  explicitly regardless of GPU. This is the one adapter where `dtype=None` does not mean "run at
+  `default_dtype`" (fp32 weights never change): it means "auto-pick the best autocast for this
+  GPU."
 - **SAE weights stay `float32`** with autocast disabled — the SAE is small enough that its own
   step is never the bottleneck, so there is nothing to buy by reducing it.
 
-`notebooks/` holds three hand-run notebooks, none of them part of the pipeline: for an
-interactive look at samples, forecasts, the length distribution, and the model architecture, open
-[`notebooks/data/explore-data-and-model.ipynb`](notebooks/data/explore-data-and-model.ipynb);
+`notebooks/` holds two hand-run notebooks, neither of them part of the pipeline:
 [`notebooks/sae/assess-sae-quality.ipynb`](notebooks/sae/assess-sae-quality.ipynb) is the deeper
-quality report described below; and [`notebooks/viz/perturbations.ipynb`](notebooks/viz/perturbations.ipynb)
+quality report described below, and [`notebooks/viz/perturbations.ipynb`](notebooks/viz/perturbations.ipynb)
 plots the locality stage's perturbations (`zeitgeist.locality.perturbation`) around a feature's
 firing patch, to try other perturbations and settings in isolation.
+
+The `data/` and `checkpoints/` directories are not shipped with this repository. The notebooks read
+them, so generate them first with the pipeline commands in this README.
 
 ### Training an SAE and Assessing its Quality
 
@@ -267,7 +247,7 @@ uv run zeitgeist train batchtopk \
   --training-steps 100000
 ```
 
-**T-SAE mode** (Matryoshka BatchTopK + temporal contrastive loss; requires HDF5 activations; the current baseline architecture — see [docs/sae_configurations.md](docs/sae_configurations.md) for every architecture, its hyperparameters, and the baseline fleet):
+**T-SAE mode** (Matryoshka BatchTopK + temporal contrastive loss; requires HDF5 activations; the baseline architecture — see [docs/sae_configurations.md](docs/sae_configurations.md) for every architecture, its hyperparameters, and the baseline configuration):
 
 ```shell
 uv run zeitgeist train tsae \
@@ -323,20 +303,18 @@ pinned `PRETRAIN_REVISION` and cached in `data/gift_eval/pretrain_manifest.json`
 if the pin moves), and each parquet records the parameters that produced it,
 which every load re-checks, so rebuilds happen only when those parameters change.
 
-The 2k slice yields **185,497 series across all 152 datasets, 3.7 GB, 76.9M tokens** — against the
-synthetic pair's 201.3M weighted tokens, so `"weight": 1.0` makes it 27.6% of the mixture (use
-0.46 for 15%); the 5k slice the baseline mix uses holds 414,148 series. Building a slice takes
-about an hour, nearly all of it waiting on the Hub. Do that ahead of training rather than inside a
-run (by variant name, so each lands in its own cache):
+The 2k slice holds 185,497 series across all 152 datasets (3.7 GB, 76.9M tokens); the 5k slice
+the baseline mix uses holds 414,148 series. Building a slice takes about an hour, nearly all of it
+waiting on the Hub. Do that ahead of training rather than inside a run (by variant name, so each
+lands in its own cache):
 
 ```shell
 uv run python -c 'from zeitgeist.gift_eval.pretrain import load_pretrain_variant; load_pretrain_variant("gifteval_pretrain_subset_5k")'
 ```
 
-What the added data is actually worth is measured in
-[docs/training_data.md](docs/training_data.md), which also documents the current baseline mix
-(`kernel_synth_1m+gifteval_pretrain_subset_5k`, no TSMixup) in full, compared with
-`zeitgeist compare checkpoints --axis data-mix`.
+[docs/training_data.md](docs/training_data.md) documents the baseline mix
+(`kernel_synth_1m+gifteval_pretrain_subset_5k`, no TSMixup) in full, and
+`zeitgeist compare checkpoints --axis data-mix` compares checkpoints trained on different mixes.
 
 On multi-GPU setups, dedicate one GPU to SAE training and run Chronos-2 inference in FP16 on the rest. On V100s, 2 inference GPUs saturate the training GPU — more don't help.
 
@@ -389,12 +367,7 @@ per-stage compute-cost breakdown. To regenerate the report alone, re-run `featur
 no-op chain that re-renders the report without recomputing any stage. See `docs/feature_properties.md`.
 
 Every report here (`report.html`, `cluster_sweep.h5`'s `report.html`, the locality study's) is a
-plain static file — nothing in them polls or reloads itself. If a report keeps refreshing while
-open in VS Code's Live Preview, that is the extension's own auto-refresh reacting to any file
-changing anywhere in the workspace — expected here, since pipelines write files constantly.
-`.vscode/settings.json` is gitignored (each contributor's own editor prefs), so set
-`"livePreview.autoRefreshPreview": "Never"` there yourself once, or turn it off from the
-preview pane's toolbar.
+plain static file — nothing in them polls or reloads itself.
 
 ### Comparing clustering configurations
 
@@ -502,17 +475,17 @@ explicit directory, or set `$GIFT_EVAL` to a pre-existing copy.
 ```shell
 # Default: 15 curated configs spanning small/medium/large dataset scale, short-term (~4 min)
 uv run zeitgeist features gift-eval-degradation \
-  --sae-path checkpoints/chronos2-baseline-ks1m-gift5k/tsae_layer9_4x_k4/final/inference \
+  --sae-path checkpoints/<run>/<sae>/final/inference \
   --model-device cuda:0
 
 # The full 55-config comparable sweep, short-term (~30 min, 1.6 GB download)
 uv run zeitgeist features gift-eval-degradation \
-  --sae-path checkpoints/chronos2-baseline-ks1m-gift5k/tsae_layer9_4x_k4/final/inference \
+  --sae-path checkpoints/<run>/<sae>/final/inference \
   --datasets all --terms short --model-device cuda:0
 
 # Quick smoke test (one small dataset, one rolling window)
 uv run zeitgeist features gift-eval-degradation \
-  --sae-path checkpoints/chronos2-baseline-ks1m-gift5k/tsae_layer9_4x_k4/final/inference \
+  --sae-path checkpoints/<run>/<sae>/final/inference \
   --datasets m4_weekly --terms short --max-windows 1 --skip-repro-check --model-device cuda:0
 ```
 

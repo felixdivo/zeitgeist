@@ -2,8 +2,7 @@
 
 The pipeline runs on ten time-series foundation models through `zeitgeist/models/`. The README's
 *Model support* section has the commands; the adapter module docstrings have the implementation
-detail. This doc records the design decisions, the per-model facts and gotchas, and the results of
-the first cross-model run.
+detail. This doc records the design decisions and the per-model facts and gotchas.
 
 ## Adapter layer
 
@@ -16,7 +15,7 @@ the first cross-model run.
   `display_name` (what figures and reports call the model), `hf_prefix` (the HF-id prefix that
   resolves to the adapter, longest prefix wins) and `default_blocks` (the early/mid/late blocks
   below). `zeitgeist.models.DEFAULT_MODEL_ID` (`amazon/chronos-2`) is the one default model
-  every command falls back to. `tests/test_models_base.py` pins the grid facts (`n_layers`,
+  every command falls back to. The adapters declare the grid facts (`n_layers`,
   `d_model`, `patch_size`, `context_length`, `n_special`). Chronos-2 (and its synthetic-data twin,
   `chronos2_synth`), TimesFM-3, TiRex-2, Toto-2, TTM-R3 and t0-beta all compare *some* of their
   declared constants against the loaded config in `load` and refuse a checkpoint that disagrees
@@ -29,8 +28,8 @@ the first cross-model run.
   nothing to check it against).
 - **One capture contract**: every adapter yields `(batch, tokens, d)` per layer, context tokens
   first, then `n_special` trailing structural tokens. `ActivationCapture` drops the trailing
-  tokens, so dumps hold context patches only and stamp `n_special = 0`; older dumps that stored
-  them record their count instead, and `ActivationHDF5Store` hides them on read. Tokens whose input patch holds no observed sample (model-side left
+  tokens, so dumps hold context patches only and stamp `n_special = 0`; a dump that does store
+  them records their count instead, and `ActivationHDF5Store` hides them on read. Tokens whose input patch holds no observed sample (model-side left
   padding, fully missing patches) are NaN-ed by the capture, so they read as "no data". TTM-R3 is
   the one adapter whose *underlying model* puts its structural tokens first (FFT + register +
   coarser multi-scale patches, then the real ones); `hidden_from_output`/`with_hidden` roll the
@@ -44,8 +43,8 @@ the first cross-model run.
   grid is fixed. Where a longer horizon would roll out over passes with different tails
   (Chronos-2 past 1024 steps, t0 past 1024), it raises instead of guessing.
 - **Dumps record their provenance** (`model_name`, `model_id`, `patch_size`, `n_special`,
-  `activation_key`, dtypes, probing mixture) as file attrs and live under `data/<slug>/`. Legacy
-  files without `n_special` fall back to Chronos-2's count. Training reads `model_id` from the corpus,
+  `activation_key`, dtypes, probing mixture) as file attrs and live under `data/<slug>/`. Files
+  without `n_special` fall back to Chronos-2's count. Training reads `model_id` from the corpus,
   so a checkpoint cannot be stamped with the wrong model; downstream stages read it from the
   checkpoint.
 - **Activation keys**: `encoder_block_{i}` for the three Chronos encoders (`chronos2`,
@@ -72,20 +71,16 @@ the first cross-model run.
   and Toto-2, whose `decode` / `forecast` are `@torch.no_grad`. **t0-beta is a third, quieter
   case**: its `forward` has no such decorator, so the captured hidden state's `requires_grad` is
   `True` and input-max's guard does not fire, but the gradient values are `NaN` almost
-  everywhere (measured: 0% finite on a fully-observed input) -- see t0-beta's gotchas below.
-  Input-max on t0-beta is not usable today, it just fails silently rather than with a clean
-  error. A forward-identical fix exists (clamp the scaler's variance, not its standard
+  everywhere (0% finite on a fully-observed input) -- see t0-beta's gotchas below.
+  Input-max on t0-beta is not usable; it fails silently rather than with a clean error. A forward-identical fix exists (clamp the scaler's variance, not its standard
   deviation, before the square root) but is not applied, since it means patching a third-party
   package's internals.
 
 ## Per-model facts and gotchas
 
-The adapters' class constants (verified on the V100s for the original six; chronos2_synth,
-TTM-R3, t0-beta and TiRex were first verified against their checkpoints' own `config.json` (or,
-for TiRex, its loaded module -- it ships no `config.json`) and a CPU smoke test, and have since
-been dumped and trained by the scheduler's multi-model axis like the others). Trailing tokens are
-dropped at read time.
-The last column is each adapter's `default_blocks` (0-based activation keys), the layers the fleet trains on: the third
+The adapters' class constants come from each checkpoint's own `config.json` (or, for TiRex, its
+loaded module -- it ships no `config.json`). Trailing tokens are dropped at read time.
+The last column is each adapter's `default_blocks` (0-based activation keys), the layers the baseline recipe trains on: the third
 layer, the second-to-last layer, and the layer halfway between them, as for Chronos-2's headline
 blocks. FlowState, with 6 layers,
 keeps its second layer as the early one; Toto-2's late layer is `block_46` because `block_47` is
@@ -117,7 +112,7 @@ series (see below); TTM-R3 has only 3 layers to choose from, so all three are th
   structural tokens. Missing values go in as `mask` plus zeros (NaNs would poison the running
   statistics). Weights are under the TimesFM non-commercial licence.
 - **TiRex-2** (12 alternating mLSTM/sLSTM blocks): the fused FlashRNN sLSTM kernels need compute
-  capability ≥ 8.0 (the V100s are 7.0), so the adapter loads on CPU, which selects the
+  capability ≥ 8.0 (Volta is 7.0), so the adapter loads on CPU, which selects the
   pure-PyTorch kernels, and moves the model to CUDA afterwards. `xlstm` needs a `CUDA_HOME` at
   import time although no toolkit is installed; the adapter sets a stub. The token grid is fixed
   at 74 tokens: every series is left-padded with NaN to 2048 samples and 320 future samples (10
@@ -125,34 +120,31 @@ series (see below); TTM-R3 has only 3 layers to choose from, so all three are th
   (`tta_diff`, `tta_sign_flip`): differencing trending series would make the backbone's input
   differ from the series every activation-to-input mapping assumes, and double the forward cost.
   **Precision**: NX-AI's own kernel selection only ever autocasts to bf16 on sm80+ CUDA, never
-  fp16, and their FAQ says Volta (the V100s here) "cannot run `device='cuda'`; use `device='cpu'`
+  fp16, and their FAQ says Volta "cannot run `device='cuda'`; use `device='cpu'`
   instead" -- fp32 throughout. This repo's `device="cpu"`-then-move-to-GPU loading path is
-  already a deviation from that, so nothing here is upstream-validated. Measured anyway (5 short
-  synthetic series): bf16 tracks fp32 closely (~0.3% relative drift in the median forecast,
-  plausibly thanks to xLSTM's `force_float32_reductions=True` normalization guard); fp16 is much
-  worse (~24% drift) and NX-AI never exposes it for this model. `default_dtype` stays float32 --
-  bf16 looks promising but isn't upstream-sanctioned, and a baseline SAE fleet already exists on
-  fp32 TiRex-2 activations (`checkpoints/tirex2-baseline-ks1m-gift5k/`).
+  already a deviation from that, so nothing here is upstream-validated. On short synthetic
+  series, bf16 tracks fp32 closely (~0.3% relative drift in the median forecast, plausibly thanks
+  to xLSTM's `force_float32_reductions=True` normalization guard); fp16 is much worse (~24% drift)
+  and NX-AI never exposes it for this model. `default_dtype` stays float32 -- bf16 looks promising
+  but isn't upstream-sanctioned.
 - **TiRex** (`NX-AI/TiRex`, TiRex-2's predecessor; PyPI `tirex-ts`, import name `tirex`; NX-AI
   never calls it "TiRex1", this repo does only to keep it apart from TiRex-2): a separate model
   with its own package and weights, not an older TiRex-2 checkpoint, so it gets its own adapter
   (`zeitgeist/models/tirex.py`'s `TiRexAdapter`; `n_layers` and `train_ctx_len` are checked
-  against the loaded module at `load()`, and the grid facts below are pinned in
-  `tests/test_models_base.py`). Verified 2026-09-24 against `tirex-ts` 1.4.2,
-  loaded on CPU with `load_model("NX-AI/TiRex", device="cpu", backend="torch")` (a plain CPU
-  check, no GPU). Each fact comes from both the config and the loaded module:
+  against the loaded module at `load()`). The facts below refer to `tirex-ts` 1.4.2, loaded on CPU with
+  `load_model("NX-AI/TiRex", device="cpu", backend="torch")`. Each comes from both the config and
+  the loaded module:
   - **Hyperparameters**, from `model.config` (a `TiRexZeroConfig`: the class is `TiRexZero`,
     registered as `"TiRex"`, and is the `nn.Module` itself, with no forecaster wrapper around
-    it) and checked against real tensor shapes:
-    - `n_layers = 12`: `len(model.blocks) == block_kwargs["num_blocks"] == 12`.
-    - `d_model = 512`: `out_norm.weight`, each block's `ffn.proj_down` output and the input
-      embedding's output are all 512, matching `block_kwargs["embedding_dim"]`.
-    - `patch_size = output_patch_size = 32`: `input_patch_size == output_patch_size == 32`.
-      The input embedding takes 64 features per token, the 32 values plus a 32-wide
-      is-observed mask. The output head is `288 = 9 quantiles × 32`.
-    - `context_length = 2048`: `train_ctx_len`.
-    - Native quantiles: `[0.1, 0.2, …, 0.9]`, which exactly matches `DEFAULT_QUANTILE_LEVELS`
-      in the same order.
+    it):
+    - `n_layers = 12` (`len(model.blocks) == block_kwargs["num_blocks"]`).
+    - `d_model = 512` (`out_norm.weight`, each block's `ffn.proj_down` output and the input
+      embedding's output).
+    - `patch_size = output_patch_size = 32`. The input embedding takes 64 features per token, the
+      32 values plus a 32-wide is-observed mask. The output head is `288 = 9 quantiles × 32`.
+    - `context_length = 2048` (`train_ctx_len`).
+    - Native quantiles `[0.1, 0.2, …, 0.9]`, which exactly match `DEFAULT_QUANTILE_LEVELS` in the
+      same order.
     - Other fields: `input_ff_dim = 2048`, `nan_mask_value = 0` (missing samples go in as 0
       with their mask bit off), `block_kwargs = {all_slstm: True, num_heads: 4,
       return_last_states: True, vocab_size: 0}`. That is 4 heads of 128 dims and an FFN up-projection
@@ -177,16 +169,14 @@ series (see below); TTM-R3 has only 3 layers to choose from, so all three are th
       *k* ends in *k*−1 fully masked tokens. Capturing with a horizon ≤ 32 avoids these, which
       is why `n_special = 0` is exact. A longer forecast still runs those masked tokens through
       an SAE-splicing hook, which reconstructs them like any other finite row.
-  - **Fixed 64-token grid**, measured by hooking `blocks[0]` and `blocks[11]` through
-    `model.forecast`. Inputs of 250, 256, 1024 and 3000 samples all reach the blocks as
+  - **Fixed 64-token grid.** Inputs of 250, 256, 1024 and 3000 samples all reach the blocks as
     `(batch, 64, 512)`. `_forecast_single_step` left-pads with NaN to exactly `train_ctx_len`,
     or keeps only the last 2048 samples of a longer series, so a 256- or 250-sample series
     arrives with 56 fully masked leading tokens, 1024 samples with 32 and 3000 samples with 0.
     This matches TiRex-2's fixed-grid behaviour, minus the 10 future tokens (64 tokens, versus
     TiRex-2's 74). For a 1024-sample input that is 64 × 512 float16 ≈ 66 kB per series.
     **`tirex-ts` 1.4.2 has no `dynamic_padding` argument**: `forecast(..., dynamic_padding=False)`
-    raises `TypeError` from `_forecast_quantiles`. The fixed grid is the only behaviour, not a
-    default that can be turned off.
+    raises `TypeError` from `_forecast_quantiles`. The fixed grid is the only behaviour.
   - **Its own sLSTM recurrence runs in bf16 no matter what dtype the model is in.** On the
     `backend="torch"` path, `sLSTMCell._impl_torch` casts the gate pre-activations, the
     recurrent state and the recurrent kernel to bfloat16 before every recurrent matmul.
@@ -200,38 +190,30 @@ series (see below); TTM-R3 has only 3 layers to choose from, so all three are th
     - Do not "fix" the cast. Patching the recurrence to fp32 moves the scaled-space
       median at the forecasting token by ~29 % relative L2, so the model is tuned to its bf16
       recurrence (plausibly trained with it; not verified).
-    The CUDA backend (`xlstm` kernels) was not tested. Also, `xlstm` in this venv (pulled in
-    by TiRex-2) raises `OSError`, not the `ModuleNotFoundError` that `tirex`'s
-    `xlstm_available()` catches, when `backend="cuda"` probes it without a `CUDA_HOME`. The adapter should always pass `backend="torch"` and an explicit `device`:
-    `from_pretrained` defaults to `cuda:0` whenever CUDA exists.
-  - **Precision**: 5 short synthetic 512-sample series (sine, random walk, trend + season,
-    modulated seasonality, reflected random walk), 64-step (two-patch) forecast. Weights and
-    input tokens were cast together, because `forecast()` itself hard-casts the context to
-    float32 and crashes on a bf16 model (`mat1 and mat2 must have the same dtype`). The step
-    function was replicated by hand instead. It matches `forecast()` bit-for-bit at float32.
-    Median-forecast relative L2 against fp32:
-    - bf16: 0.24 % overall, 0.07–1.2 % per series (the random walk is the worst). All
-      quantiles: 0.24 %. Largest median deviation: 0.045 series std.
-    - fp16: 0.10 % overall, 0.03–0.75 % per series.
-    - CPU autocast-bf16 over fp32 weights: 0.26 %.
-    - float64 over the same bf16 recurrence: 0.03 %.
-    Everything stayed finite. The fp32 activation peak rises with depth, from 27 (`block_0`)
-    to ~440–500 in the middle and ~1.4e3 at `block_11`, which is fine for float16 storage.
-    So bf16 drift is about the same as TiRex-2's (~0.3 %), but **fp16 is not TiRex-2's
+    The CUDA backend (`xlstm` kernels) is not covered. `xlstm` (pulled in by TiRex-2) raises
+    `OSError`, not the `ModuleNotFoundError` that `tirex`'s `xlstm_available()` catches, when
+    `backend="cuda"` probes it without a `CUDA_HOME`. The adapter should always pass
+    `backend="torch"` and an explicit `device`: `from_pretrained` defaults to `cuda:0` whenever
+    CUDA exists.
+  - **Precision**: weights and input tokens must be cast together, because `forecast()` itself
+    hard-casts the context to float32 and crashes on a bf16 model (`mat1 and mat2 must have the
+    same dtype`). On short synthetic series, the median forecast's relative L2 drift against
+    fp32 is about 0.24 % for bf16 and 0.10 % for fp16 (CPU autocast-bf16 over fp32 weights:
+    0.26 %), everything stays finite, and the fp32 activation peak rises with depth from 27
+    (`block_0`) to ~440–500 in the middle and ~1.4e3 at `block_11`, which is fine for float16
+    storage. So bf16 drift is about the same as TiRex-2's (~0.3 %), but **fp16 is not TiRex-2's
     failure case** here (0.1 % versus TiRex-2's ~24 %). Nothing upstream sanctions either:
-    `tirex-ts` exposes no dtype option, and `forecast()` forces float32 inputs. **This is a
-    finding recorded, not a decision**: `default_dtype` stays float32, as the repo convention
-    requires without in-repo evidence tied to an SAE fleet, and the TiRex baseline SAEs
-    (`checkpoints/tirex-baseline-ks1m-gift5k/`) were since trained on fp32 activations.
+    `tirex-ts` exposes no dtype option, and `forecast()` forces float32 inputs. `default_dtype`
+    stays float32.
   - **Input-max caveat**: `_forecast_quantiles` is `@torch.inference_mode()`, so capture must
     call `_forward_model` directly. It is undecorated, and hidden states do carry
-    `requires_grad`. Measured: with a full 2048-sample input the gradient back to the raw
-    series is 100 % finite, but with a shorter series it is **0 % finite**. The cause is the
-    NaN left-padding, which enters the scaler's `(x - loc).square()` and turns `0 · NaN` into
-    `NaN` through `loc`, the same class of silent failure as t0-beta's. An adapter that wants
-    input-max needs a masked scaler that gives the same forward pass. Upstream also has
-    `_embed_context`, which returns `(batch, tokens, 12, 512)` with the padding tokens already
-    dropped, but it is `@inference_mode` too.
+    `requires_grad`. With a full 2048-sample input the gradient back to the raw series is 100 %
+    finite, but with a shorter series it is **0 % finite**. The cause is the NaN left-padding,
+    which enters the scaler's `(x - loc).square()` and turns `0 · NaN` into `NaN` through
+    `loc`, the same class of silent failure as t0-beta's. An adapter that wants input-max needs
+    a masked scaler that gives the same forward pass. Upstream also has `_embed_context`, which
+    returns `(batch, tokens, 12, 512)` with the padding tokens already dropped, but it is
+    `@inference_mode` too.
   - Normalization is global, so for `compare locality-sweep` TiRex belongs with the global-norm
     models (see below): restoring a perturbed series' mean/std leaves a preserved patch's
     normalized values unchanged. Licence (`tirex-ts` package metadata): NXAI Community License.
@@ -286,8 +268,7 @@ series (see below); TTM-R3 has only 3 layers to choose from, so all three are th
   withheld forecast patch (`CAPTURE_HORIZON`) rather than none, as a convention matching a real
   forecast call and Toto-2's own rationale for the same choice -- not out of numerical necessity.
   The rotary embedding is an xpos variant whose scale term centers on the sequence length, which
-  first looked like a real horizon-dependence in context tokens; closer measurement (absolute
-  magnitude, and float64) showed it is floating-point rounding, not a real effect (~1e-5 fp32,
+  could look like a real horizon-dependence in context tokens, but it is floating-point rounding, not a real effect (~1e-5 fp32,
   ~1e-14 float64, against activations two to four orders of magnitude larger), because the xpos
   center exactly cancels between a query's `scale` and a key's `scale**-1` in every attention
   logit. `n_special = 1` either way. Layers
@@ -316,9 +297,8 @@ series (see below); TTM-R3 has only 3 layers to choose from, so all three are th
   the GPU's own compute capability.** `T0Forecaster` never casts its parameters --
   `dtype=float16/bfloat16` at construction only sets `model._amp_dtype`, which `predict()` uses
   to wrap its rollout in `torch.autocast` (`tfc-t0` CHANGELOG 0.2.0; their own example notebook
-  reports ~0-0.4% median-forecast error difference against fp32 on one series). Confirmed
-  directly on this checkpoint and these GPUs (compute capability 7.0): fp16 ~0.05% relative
-  drift in the median forecast, bf16 ~0.24%, both fully finite, activations peaking ≈3150-3165
+  reports ~0-0.4% median-forecast error difference against fp32 on one series). On this
+  checkpoint (tested on compute capability 7.0): fp16 ~0.05% relative drift in the median forecast, bf16 ~0.24%, both fully finite, activations peaking ≈3150-3165
   against float16's 65504. bf16 is not the default here -- Volta/Turing have no bf16 tensor
   cores, so it would only be emulated and run slower than fp32 (the same reason Toto-2 avoids
   it) -- so `T0Adapter._resolve_amp_dtype` picks fp16 below compute capability 8.0 and bf16 at or
@@ -362,32 +342,18 @@ statistics are computed over every patch at once, so a perturbation anywhere in 
 still shift the preserved patch's post-LayerNorm representation. No correction is applied here
 either.
 
-## Running the pipeline on these models
-
-Every model below runs through the same scheduler as Chronos-2: its multi-model axis dumps the
-baseline mix at each model's `default_blocks` (`DUMP_SPECS`) and trains, indexes and analyzes the
-baseline T-SAE on them (`docs/sae_configurations.md`, "The baseline fleet").
+## Practical notes for these models
 
 - **Corpus size per series** (float16, context tokens only, 1024-sample input):
   Chronos-Bolt 64 tokens ≈ 98 kB, TimesFM-3 32 ≈ 82 kB, TiRex-2 64 (32 real) ≈ 66 kB, Toto-2
-  32 ≈ 131 kB, FlowState 1024 ≈ 1 MB, so FlowState corpora need ~10× fewer series per GB (the
-  scheduler dumps a 100,000-series subset of the mix for it). chronos2_synth's grid grows exactly
+  32 ≈ 131 kB, FlowState 1024 ≈ 1 MB, so FlowState corpora need ~10× fewer series per GB (its
+  baseline-mix corpus is a 100,000-series subset of the mix). chronos2_synth's grid grows exactly
   like Chronos-2's (64 tokens ≈ 98 kB); TTM-R3's grid is fixed regardless of input length -- 32
   (16 real, the same left-padding arithmetic as TiRex-2's "32 real" above a 2048-sample window)
   ≈ 16 kB; t0-beta is 32 tokens ≈ 66 kB. These three are arithmetic from the class constants.
-- **Throughput**: TimesFM-3 (~150 series/s) and TiRex-2 (~100–170) forward ~3× slower than
-  Chronos-2 (~470). Locality at the default `--max-hops 3` takes ~6 h per TimesFM-3 SAE; the
-  first run used `--max-hops 1` for all four fp32 models. Not recorded here for chronos2_synth,
-  TiRex, TTM-R3 or t0-beta; each job's wall clock is in its log under
-  `checkpoints/<slug>-baseline-ks1m-gift5k/logs/`.
 - **`build-index` runs the model** in its known-concepts pass, on `--device`. For the fp32
-  models that pass takes hours on a loaded CPU; give it a GPU (the scheduler does:
-  `Cell.index_lane`).
-- **`--model-batch-size`** (locality): the first run used 128 for FlowState (1024 tokens per
-  series; 32 ran at ~50 series/s) and for Toto-2 (0.66 GiB on top of 9.4 GiB of weights,
-  throughput flat above ~64 series). The scheduler sizes it to the card's free memory
-  (`zeitgeist.jobs.batch_size`: 128 at 10 GB free or more), so the CLI default of 512 has not
-  been exercised on these models.
-- **Layers**: defaults in the table above (each adapter's `default_blocks`). The first run used
-  the second layer (`block_1`) as its early layer and `block_23` as Toto-2's mid layer, so its
-  SAEs sit one block off the defaults.
+  models that pass is slow on CPU; give it a GPU.
+- **`--model-batch-size`** (locality): 128 works for FlowState (1024 tokens per series) and for
+  Toto-2 (0.66 GiB on top of 9.4 GiB of weights, throughput flat above ~64 series). Smaller or
+  larger values may be needed depending on the card's free memory.
+- **Layers**: defaults are in the table above (each adapter's `default_blocks`).

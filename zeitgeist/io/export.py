@@ -125,7 +125,7 @@ def export_properties_bundle(sae_path: Path, out_path: Path) -> None:
         cluster_datasets: dict[str, np.ndarray] = {}
         if clusters is not None:
             # Only the current schema: a group written by an older measure-geometricity can still
-            # carry a since-removed column (jaggedness), which an export must not hand on as live.
+            # carry a column outside it (jaggedness), which an export must not hand on as live.
             columns = [column for column in PATCH_CLUSTER_COLUMNS if column in clusters.columns]
             cluster_datasets.update({column: clusters[column].to_numpy() for column in columns})
             cluster_datasets.update({key: np.asarray(value, dtype=np.float32) for key, value in cluster_shapes.items()})

@@ -761,8 +761,7 @@ class Page:
     """One report page under construction: its sections in order, the nav built from them, and
     the generation timestamp, rendered into the full document by :meth:`render`.
 
-    Replaces the ``add()`` closure plus hand-built nav each report used to carry, so a section
-    can never be in the page without its nav link or the other way round.
+    A section can never be in the page without its nav link or the other way round.
     """
 
     def __init__(self, title: str = "Feature analysis report"):

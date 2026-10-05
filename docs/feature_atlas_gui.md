@@ -85,8 +85,7 @@ shapes from `zeitgeist gen-concepts`.
   with the highest AUROC among those whose best shape it is, ties going to the lower ID
   (`zeitgeist.atlas.explorer.best_feature_per_shape`). Every other feature is blank.
 - That includes the many latents that never fire on the synthetic series at all. Their AUROC is
-  undefined (NaN), since every series ties at zero. On Chronos-2 T-SAE layer 7, 908 of 1658
-  indexed latents are like that.
+  undefined (NaN), since every series ties at zero.
 
 `zeitgeist/atlas/` holds:
 - `examples.py`: reads example series out of the analysis file and the corpus.
@@ -112,7 +111,7 @@ The report browser's input-maximization panel itself is not ported.
 ## The caption study
 
 ```sh
-zeitgeist study rate --sae-path <SAE> --rater-id felix      # one rater's rating page
+zeitgeist study rate --sae-path <SAE> --rater-id rater1     # one rater's rating page
 zeitgeist study agreement --sae-path <SAE>                  # statistics + agreement, JSON on stdout
 ```
 

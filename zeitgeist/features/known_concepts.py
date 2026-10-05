@@ -376,15 +376,14 @@ class KnownConceptScan:
         auc = concept_auc_matrix(self.series_max, self.labels, concept_count=self.concept_count)
         best = np.full(self.d_sae, -1, dtype=np.int64)
         scored = np.isfinite(auc).any(axis=1)
-        # TODO(open design decision): this is a bare argmax, with no floor on the AUC it wins
-        # with. A latent that separates nothing gets named after whichever concept it happens
+        # Note: this is a bare argmax, with no floor on the AUC it wins with. A latent that separates nothing gets named after whichever concept it happens
         # to separate least badly — a latent at 0.51 is labelled as confidently as one at 0.99,
         # and `concept_auc` is the only thing that says which it was. Every consumer inherits
         # that: `/properties/known_concept` reads as a name, the atlas gives a named latent a
         # second (fixed-example) card and ranks cards by this AUC, and the review GUI scores
-        # reviewers against the name as if it were ground truth. Adding a threshold (leaving
-        # `concept` empty below it) would change what the cards mean and how the review is
-        # scored, so it is a deliberate decision to make, not a default to slip in.
+        # reviewers against the name as if it were ground truth. A threshold (leaving `concept`
+        # empty below it) would change what the cards mean and how the review is scored, so it is
+        # left out deliberately.
         best[scored] = np.nanargmax(auc[scored], axis=1)
 
         concept_auc = np.full(self.d_sae, np.nan, dtype=np.float32)

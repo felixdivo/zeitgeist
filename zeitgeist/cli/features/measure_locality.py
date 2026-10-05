@@ -2,11 +2,9 @@
 
 """Measure hierarchical SAE feature locality in parallel across multiple GPUs.
 
-The stage's defaults were revised over several rounds, each argued for by the sweep in
-``docs/locality_measures.md`` and now documented at its own flag: the perturbation family
-(``modulation`` -> ``shuffle`` -> back to ``modulation``, see ``--perturbation``), the
-example-selection policy (``corpus`` -> ``strongest``, see ``--example-selection``), and the
-instance-norm confound fix, which stopped being a choice at all and is now unconditional in
+The stage's defaults are documented at their own flags: the perturbation family (``modulation``,
+see ``--perturbation``) and the example-selection policy (``strongest``, see
+``--example-selection``). The instance-norm confound fix is not a choice: it is unconditional in
 every :class:`~zeitgeist.locality.perturbation.Perturbation` (see that class's docstring).
 The measurement itself lives in :func:`zeitgeist.locality.measure.run_locality_measurement`, and
 every flag's default is :class:`~zeitgeist.locality.measure.LocalityConfig`'s, the recipe
@@ -70,13 +68,12 @@ _DEFAULTS = {field.name: field.default for field in fields(LocalityConfig)}
     default=_DEFAULTS["model_batch_size"],
     show_default=True,
     help=(
-        "Perturbed time series per model forward pass. Default lowered from an earlier "
-        "1024: at batch 1024 a model with group self-attention (over the batch axis) alone "
-        "already OOMs a 32 GB V100 on deeper blocks, before this stage's own memory is even "
-        "counted, so 1024 was never actually usable in production there. 512 is the "
-        "measured-safe ceiling on a full-depth float32 capture on that hardware; a "
-        "float16-running model leaves further headroom on top of that. Reduce this if a "
-        "worker still runs out of GPU memory on a shared card."
+        "Perturbed time series per model forward pass. A model with group self-attention "
+        "(over the batch axis) can run out of memory on a 32 GB GPU at batch 1024 on deeper "
+        "blocks, before this stage's own memory is even counted. 512 is the measured-safe "
+        "ceiling on a full-depth float32 capture on such a card; a float16-running model "
+        "leaves further headroom on top of that. Reduce this if a worker still runs out of "
+        "GPU memory."
     ),
 )
 @click.option(
@@ -104,8 +101,7 @@ _DEFAULTS = {field.name: field.default for field in fields(LocalityConfig)}
         "sine plus noise leaves something that still looks like a plausible time series, "
         "where permuting patches hands the model a series unlike anything it was trained "
         "on. A survival verdict only means something if the perturbed context is one the "
-        "forecaster can sensibly be asked about in the first place -- see "
-        "docs/locality_measures.md."
+        "forecaster can sensibly be asked about in the first place."
     ),
 )
 @click.option(

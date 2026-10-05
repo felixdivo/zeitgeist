@@ -146,11 +146,11 @@ def _nonzero_coordinates(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def _encode_fired(embed: np.ndarray, *, sae, device: str, chunk_size: int) -> sparse.csr_matrix:
     """``sae.encode`` over cached raw activations, chunked. Returns ``(n_tokens, d_sae)`` CSR (``z > 0`` as 1).
 
-    Sparse because the latents are: a top-k SAE fires k of ``d_sae`` latents per token, so the
-    dense bool matrix this used to be (~3 GB at d_sae 8k, 200k tokens -- twice over once split
-    into train/test) held almost nothing but zeros. Measured on that size the CSR path peaks at
-    0.6 GB instead of 3.4 GB and scores the 14 concepts in 0.04 s instead of 1.5 s, at the same
-    build cost. No model forward pass is involved (that's ``_capture_embeddings``), so this is
+    Sparse because the latents are: a top-k SAE fires k of ``d_sae`` latents per token, so a
+    dense bool matrix (~3 GB at d_sae 8k, 200k tokens -- twice over once split into train/test)
+    would hold almost nothing but zeros. Measured on that size the CSR path peaks at 0.6 GB
+    instead of 3.4 GB and scores the 14 concepts in 0.04 s instead of 1.5 s, at the same build
+    cost. No model forward pass is involved (that's ``_capture_embeddings``), so this is
     cheap enough to call once per architecture on the same cached ``embed``.
     """
     n_total = embed.shape[0]

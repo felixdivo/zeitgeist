@@ -1,8 +1,8 @@
 """One ordered pass over a set of corpus series, encoded once, fanned out to consumers.
 
-``build-index`` needs three things from the activation corpus that used to be three separate
-passes: exact per-latent firing counts and a uniform random sample of every latent's firing series
-(``/firing_index`` and ``/properties``), a bit-packed ``feature x series x patch`` firing bitmap
+``build-index`` needs three things from the activation corpus, all taken in one pass: exact per-latent
+firing counts and a uniform random sample of every latent's firing series (``/firing_index`` and
+``/properties``), a bit-packed ``feature x series x patch`` firing bitmap
 over a random sample of series (``/activation_mask``), and the SAE's reconstruction metrics
 (``sae_core_metrics.json``). All three are derived from the same quantity -- ``sae.encode`` of every
 patch -- so this module walks an ascending union of the series each output needs, encodes each
