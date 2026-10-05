@@ -1,0 +1,31 @@
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/python
+{
+	"name": "Zeitgeist",
+    "image": "mcr.microsoft.com/devcontainers/python:3.14",
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-python.python",
+				"charliermarsh.ruff",
+				"ms-toolsai.jupyter",
+				"h5web.vscode-h5web",
+				"ms-vscode.live-server"
+			]
+		}
+	},
+	"containerEnv": {
+		"HF_HOME": "/workspaces/zeitgeist/.hf_cache",
+		"CLAUDE_CONFIG_DIR": "/workspaces/zeitgeist/.claude-home"
+	},
+	"onCreateCommand": "apt-get update -q && apt-get install -qy git-lfs libzmq3-dev && curl -LsSf https://astral.sh/uv/install.sh | sh && $HOME/.local/bin/uv sync --extra dev --extra gui",
+	"remoteUser": "root",
+	"runArgs": [
+		"--shm-size=100g",
+		"--memory=500g",
+		"--memory-swap=500g",
+		// "--cpus=200",
+		"--gpus",
+		"\"device=00,01,02,03,04,05,06,07,08,09\""
+	]
+}

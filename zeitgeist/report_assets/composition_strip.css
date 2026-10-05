@@ -1,0 +1,4 @@
+
+.strip { display:flex; height:9px; border-radius:3px; overflow:hidden; background:var(--bg); }
+.strip-seg { height:100%; font-size:7px; line-height:9px; text-align:center; color:#fff; overflow:hidden; }
+.strip-rest { background:repeating-linear-gradient(45deg,#e6e6e6 0 3px,#f6f6f6 3px 6px); color:var(--muted); }

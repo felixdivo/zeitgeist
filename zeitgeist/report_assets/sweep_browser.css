@@ -1,0 +1,58 @@
+
+.cs { border:1px solid var(--line); border-radius:8px; background:var(--card); }
+.cs-bar { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line); background:var(--bg); }
+.cs-bar label { font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:5px; }
+.cs-bar select { font:inherit; font-size:13px; padding:3px 6px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+.cs-legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--muted); }
+.cs-key { display:inline-flex; align-items:center; gap:5px; }
+.cs-swatch { width:14px; height:3px; border-radius:2px; display:inline-block; background:#bbb; }
+.cs-band-swatch { height:10px; background:#9aa7b4; opacity:.3; }
+.cs-div-label { color: var(--cs-diverse); }
+.cs-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 12px 0; }
+.cs-chips-label { font-size:12px; color:var(--muted); margin-right:2px; }
+.cs-chip { font:inherit; font-size:12px; padding:2px 9px; border-radius:20px; cursor:pointer; border:1px solid var(--line); background:var(--card); color:var(--muted); }
+.cs-chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+.cs-chip-act { border-style:dashed; }
+.cs-note { margin:8px 12px 0; font-size:12.5px; color:var(--muted); }
+/* Bounded height with internal scrolling: an unbounded tall section breaks the report's scroll-spy
+   (its IntersectionObserver rootMargin never resolves to a single section). The same box scrolls
+   sideways, because a nine-metric axis is nine columns wide. */
+.cs-grid { display:flex; align-items:flex-start; gap:10px; padding:6px 12px 12px; max-height:78vh; overflow:auto; overscroll-behavior:contain; }
+.cs-col { flex:0 0 auto; width:158px; display:flex; flex-direction:column; }
+.cs-colhead { position:sticky; top:0; z-index:2; background:var(--card); padding:4px 0 5px; border-bottom:1px solid var(--line); margin-bottom:6px; }
+.cs-setting { font-size:12.5px; font-weight:600; margin:0; overflow-wrap:anywhere; }
+.cs-colname { font-family:ui-monospace,monospace; font-size:10.5px; color:var(--muted); margin:1px 0 0; overflow-wrap:anywhere; }
+/* Box model and hatch pattern (`.strip`/`.strip-seg`/`.strip-rest`) come from
+   report_html.COMPOSITION_STRIP_CSS; only this card layout's own margin and the per-rank colour
+   ramp below are specific to this report. */
+.strip { margin-top:4px; }
+.cs-card { margin-bottom:8px; }
+/* The diverse card is a different kind of thing from a ranked cluster — leftover mass, not a
+   finding — so it detaches from the ranked stack (dashed rule, extra headroom) rather than
+   reading as "the next rank", and everything inside it is drawn in the diverse hue. */
+.cs-card-div { margin-top:14px; padding-top:10px; border-top:1px dashed var(--cs-diverse); }
+.cs-card svg { width:100%; height:auto; display:block; background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+.cs-card-div svg { border-color: var(--cs-diverse); }
+.cs-card svg polyline { fill:none; vector-effect:non-scaling-stroke; }
+.cs-card svg .cs-rep { stroke-width:1.8; }
+.cs-card-div svg .cs-rep { stroke-dasharray:4 3; opacity:.85; }
+.cs-card svg .cs-sample { stroke:#6b7a8c; stroke-width:0.7; opacity:var(--cs-sample-alpha, .38); }
+.cs-card svg polygon { stroke:none; fill:#9aa7b4; opacity:.28; }
+.cs-card-div svg polygon { fill: var(--cs-diverse); opacity:.16; }
+.cs-card svg .cs-zero { stroke:#ccc; stroke-width:1; stroke-dasharray:3 3; }
+/* The caption doubles as the share bar: the tint fills to `--fill`, which the script is the only
+   thing it sets, so the widget keeps its "no markup from data" rule. */
+.cs-cap { font-size:11.5px; color:var(--muted); margin:3px 0 0; line-height:1.45; padding:1px 4px; border-radius:3px;
+          background:linear-gradient(to right, var(--cs-tint) 0 var(--fill,0%), var(--bg) var(--fill,0%)); }
+.cs-cap b { color:var(--fg); }
+.cs-cap:not(.cs-cap-rank) b { color: var(--cs-diverse); }
+.cs-foot { margin-top:auto; padding-top:4px; border-top:1px dotted var(--line); font-size:11px; color:var(--muted); }
+.cs-empty { color:var(--muted); font-size:12px; font-style:italic; }
+.cs { --cs-diverse: {{diverse_hue}}; }
+.cs-card-div svg { background: {{diverse_hue}}10; }
+.cs-cap { --cs-tint: {{diverse_hue}}2E; }
+.cs-cap-rank { --cs-tint: {{rank_tint_hue}}33; }
+.cs-seg-div { background:{{diverse_hue}}; }
+.cs-sw-div { background:repeating-linear-gradient(90deg,{{diverse_hue}} 0 4px,transparent 4px 7px); }
+.cs-sw-med { background:{{medoid_hue}}; }
+.cs-card svg .cs-rep { stroke:{{medoid_hue}}; }

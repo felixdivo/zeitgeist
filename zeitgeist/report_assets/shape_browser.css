@@ -1,0 +1,84 @@
+
+.sb { border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--card); }
+.sb-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line); background:var(--bg); }
+.sb-bar input[type=search] { flex:1 1 190px; min-width:140px; }
+.sb-bar input, .sb-bar select { font:inherit; font-size:13px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+.sb-bar label { font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:4px; }
+/* An author display rule outranks the UA's [hidden] rule, so restate it: the script hides the
+   input-max filter with .hidden when that stage never ran. */
+.sb-bar label[hidden] { display:none; }
+/* Bounded height with internal scrolling: an unbounded tall section breaks the report's scroll-spy
+   (its IntersectionObserver rootMargin never resolves to a single section), and overscroll-behavior
+   keeps the inner wheel from chaining to the page once a scroller hits its end. */
+.sb-body { display:grid; grid-template-columns:minmax(170px,250px) minmax(0,1fr); height:clamp(420px,64vh,680px); }
+.sb-listwrap { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); }
+.sb-count { margin:0; padding:6px 10px; font-size:12px; color:var(--muted); border-bottom:1px solid var(--line); }
+.sb-list { flex:1 1 auto; margin:0; padding:0; list-style:none; overflow-y:auto; overscroll-behavior:contain; }
+.sb-list li { padding:5px 10px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
+.sb-list li[aria-selected=true] { background:var(--accent); color:#fff; }
+.sb-list li[aria-selected=true] .sb-sub { color:#e6edf5; }
+.sb-list li:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.sb-list li.sb-more { text-align:center; cursor:default; }
+.sb-list li.sb-more button { font:inherit; font-size:12.5px; color:var(--accent); background:none; border:none; cursor:pointer; padding:4px; }
+.sb-freqnote { margin:0; padding:6px 10px; font-size:11.5px; color:var(--muted); border-top:1px solid var(--line); }
+.sb-top { display:block; font-family:ui-monospace,monospace; font-size:12.5px; }
+.sb-sub { display:block; color:var(--muted); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sb-detail { padding:14px 16px; overflow-y:auto; overscroll-behavior:contain; min-height:0; }
+.sb-h { margin:0 0 8px; font-size:16px; display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
+.sb-fid { font-family:ui-monospace,monospace; color:var(--muted); }
+.sb-badges { margin-bottom:8px; }
+.sb-chip { display:inline-block; font-size:11.5px; border:1px solid var(--line); border-radius:20px; padding:1px 8px; margin:0 6px 6px 0; color:var(--muted); }
+.sb-chip.sb-on { border-color:var(--accent); color:var(--accent); font-weight:600; }
+/* Composition strip: box model and hatch pattern (``.strip``/``.strip-seg``/``.strip-rest``) come
+   from report_html.COMPOSITION_STRIP_CSS, shared with clustering/sweep_report.py's per-configuration
+   cards. Segments are additionally clickable here, since this browser (unlike the sweep's column
+   headers) already has a notion of "the selected cluster" to jump to. */
+.strip { margin:2px 0 10px; }
+.strip-seg { cursor:pointer; }
+.strip-seg:hover, .strip-seg.sb-strip-active { outline:2px solid var(--fg); outline-offset:-2px; }
+/* The diverse cluster's one shared gray, everywhere a color would otherwise come from the
+   per-index palette: the strip segment's background, its swatch/tint, and — via paletteCls()
+   below — the SVG line's stroke and its envelope band's fill, so the chart never draws diverse
+   in a borrowed numbered hue while the strip and facts list draw it gray. */
+.sb-strip-div { background:#bbb; stroke:#bbb; fill:#bbb; }
+.strip-rest { cursor:default; }
+.sb-tabs { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--line); padding-bottom:6px; margin-bottom:10px; }
+.sb-tabs button { font:inherit; font-size:12.5px; padding:3px 9px; border:1px solid var(--line); border-radius:20px; background:var(--card); color:var(--fg); cursor:pointer; }
+.sb-tabs button[aria-selected=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
+.sb-tabs button.sb-diverse { color:var(--muted); font-style:italic; }
+.sb-tabs button.sb-diverse[aria-selected=true] { color:#fff; }
+.sb-panel:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.sb-chart { margin-bottom:8px; }
+.sb-svg { width:100%; height:auto; display:block; background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+.sb-svg polyline, .sb-svg line { fill:none; vector-effect:non-scaling-stroke; }
+.sb-svg .sb-sel { stroke-width:2.2; }
+.sb-svg .sb-ghost { stroke:#bbb; stroke-width:1; }
+.sb-svg .sb-zero { stroke:#ccc; stroke-width:1; stroke-dasharray:3 3; }
+.sb-svg .sb-band { opacity:.16; stroke:none; }
+.sb-svg .sb-im { stroke:var(--accent); stroke-width:1.8; stroke-dasharray:5 3; }
+/* A cluster the LLM never captioned keeps its own color and stroke width but goes finely dotted.
+   Deliberately a different rhythm from .sb-im's coarse 5-3 dashes: "this cluster, uncertain" must
+   not read as "optimized input". */
+.sb-svg .sb-nocap { stroke-dasharray:2 2; }
+.sb-svg .sb-ax { fill:var(--muted); font-size:9px; }
+.sb-legend { display:flex; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--muted); margin-bottom:8px; }
+.sb-key { display:inline-flex; align-items:center; gap:5px; }
+.sb-swatch { width:12px; height:3px; border-radius:2px; background:#bbb; display:inline-block; }
+.sb-dash { background:repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 7px); }
+.sb-dots { background:repeating-linear-gradient(90deg,var(--muted) 0 2px,transparent 2px 4px); }
+.sb-facts { font-size:13px; margin:0 0 8px; }
+.sb-facts dt { color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; margin-top:6px; }
+.sb-facts dd { margin:1px 0 0; }
+/* The diverse cluster has no medoid color to echo, so its term stays muted-italic like its tab. */
+.sb-facts dt.sb-diverse { font-style:italic; }
+.sb-tint-div { --sb-tint:#8884; }
+/* Share bar: same ``--fill``-driven hard-stop gradient as clustering/sweep_report.py's ``.cs-cap``
+   (the "all clusters" facts list doubles as its own proportion bar, tinted per cluster color). */
+.sb-facts dt.sb-tinted { background:linear-gradient(to right, var(--sb-tint,transparent) 0 var(--sb-fill,0%), var(--card) var(--sb-fill,0%)); border-radius:3px; padding:1px 4px; margin:6px -4px 0; }
+.sb-nums { font-family:ui-monospace,monospace; font-size:11.5px; color:var(--muted); word-break:break-word; }
+.sb-inputmax { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; }
+.sb-inputmax h4 { margin:0 0 4px; font-size:14px; }
+.sb-seeds { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+.sb-seeds button { font:inherit; font-size:12px; padding:2px 8px; border:1px solid var(--line); border-radius:20px; background:var(--card); color:var(--fg); cursor:pointer; }
+.sb-seeds button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
+@media (max-width:820px){ .sb-body { grid-template-columns:1fr; height:auto; } .sb-list { max-height:240px; } .sb-detail { max-height:520px; } }
