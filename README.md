@@ -45,6 +45,10 @@ uv run python -c "import torch; print('cuda available', torch.cuda.is_available(
 torch 2.11 those are the only wheels still compiled for compute capability 7.0 (V100). `compiled for`
 must list your GPU's `sm_XY`, or kernels fail with "no kernel image is available".
 
+## Steering experiments
+
+See the [steering reproduction guide](rebuttal/steering/README.md) for the synthetic effect-recovery experiments, the Christmas forecast, and the ERCOT WEST comparison.
+
 ## Running
 
 Assumptions of the code about the data:
